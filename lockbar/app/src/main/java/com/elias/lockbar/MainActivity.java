@@ -69,6 +69,19 @@ public class MainActivity extends Activity {
         TextView tagline = label("A slim media bar for the lock screen  ·  build " + version, TEXT_DIM, 14);
         root.addView(tagline);
 
+        // ---- Updates
+        root.addView(heading("Updates"));
+        LinearLayout updates = card();
+        updateStatus = label("", TEXT, 15);
+        updates.addView(updateStatus);
+        updateButton = button("Check for updates", true, null);
+        LinearLayout.LayoutParams ubLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ubLp.topMargin = dp(10);
+        updates.addView(updateButton, ubLp);
+        updateButton.setOnClickListener(v -> checkForUpdates());
+        root.addView(updates);
+
         // ---- Setup
         root.addView(heading("Setup"));
         LinearLayout setup = card();
@@ -137,6 +150,8 @@ public class MainActivity extends Activity {
         logCard.addView(clear, clearLp);
         root.addView(logCard);
 
+        checkForUpdates();
+
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(BG);
         scroll.setClipToPadding(false);
@@ -191,6 +206,46 @@ public class MainActivity extends Activity {
         sb.setSpan(new ForegroundColorSpan(on ? OK : BAD), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.append("  ").append(what).append(on ? ": on" : ": off");
         return sb;
+    }
+
+    private TextView updateStatus;
+    private TextView updateButton;
+    private final Updater.Listener updateListener = new Updater.Listener() {
+        @Override public void onStatus(String message) {
+            updateStatus.setText(message);
+            updateButton.setText("Check for updates");
+            updateButton.setOnClickListener(v -> checkForUpdates());
+        }
+        @Override public void onAvailable(long latest, String apkUrl) {
+            updateStatus.setText("Build " + latest + " is available (you have " + installedCode() + ").");
+            updateButton.setText("Install build " + latest);
+            updateButton.setOnClickListener(v -> installUpdate(apkUrl));
+        }
+    };
+
+    private long installedCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void checkForUpdates() {
+        Updater.check(this, installedCode(), updateListener);
+    }
+
+    private void installUpdate(String apkUrl) {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            // One-time: Android needs "Install unknown apps" allowed for LockBar.
+            updateStatus.setText("Allow LockBar to install apps, then come back and tap Install again.");
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception ignored) { }
+            return;
+        }
+        Updater.install(this, apkUrl, updateListener);
     }
 
     private void showLog() {

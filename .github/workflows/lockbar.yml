@@ -49,6 +49,6 @@ jobs:
         run: |
           gh release delete lockbar-latest --yes --cleanup-tag || true
           gh release create lockbar-latest lockbar.apk \
-            --title "LockBar (latest build)" \
-            --notes "Built from ${GITHUB_SHA::7}. Open this page on the Pixel and tap lockbar.apk to install." \
+            --title "LockBar build ${GITHUB_RUN_NUMBER}" \
+            --notes "versionCode=${GITHUB_RUN_NUMBER} · built from ${GITHUB_SHA::7}. Install once from this page; after that use 'Check for updates' in the app." \
             --prerelease
