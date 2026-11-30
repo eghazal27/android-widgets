@@ -92,7 +92,13 @@ public class LockBarService extends AccessibilityService {
 
     // ---- Spacer notification: our own silent, ongoing notification. SystemUI lays the other
     // lock-screen notifications out below its row, and the bar is pinned exactly over that row.
-    static final String SPACER_CHANNEL = "spacer";
+    /**
+     * v2: "silent" (IMPORTANCE_LOW) notifications are hidden on the lock screen by default
+     * ("Show silent notifications" off), so the placeholder must be an alerting channel with
+     * sound / vibration / heads-up removed. Channel importance can't be raised after creation,
+     * hence the new id; the old "spacer" channel is deleted.
+     */
+    static final String SPACER_CHANNEL = "spacer_v2";
     private static final int SPACER_ID = 4711;
     /** Resource entry name of the spacer's custom view (res/layout/spacer.xml), found by the scan. */
     private static final String SPACER_VIEW_ID = "lockbar_spacer";
@@ -921,8 +927,9 @@ public class LockBarService extends AccessibilityService {
         String problem = null;
         try {
             if (first) {
+                try { nm.deleteNotificationChannel("spacer"); } catch (RuntimeException ignored2) { }
                 NotificationChannel ch = new NotificationChannel(SPACER_CHANNEL,
-                        "Lock screen placeholder", NotificationManager.IMPORTANCE_LOW);
+                        "Lock screen placeholder", NotificationManager.IMPORTANCE_DEFAULT);
                 ch.setDescription("Keeps room for the slim media bar at the top of the lock screen's "
                         + "notifications. Only shown while the phone is locked and something is playing.");
                 ch.setShowBadge(false);
