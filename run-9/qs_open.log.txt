@@ -1,0 +1,23 @@
+10:48:20  sysui: "Quick settings."
+10:48:20  bar hidden (shade)
+10:48:20  toggles ignored: low/keyguard 1 at 45%
+10:48:20  shade: on (id=quick_settings_panel 5-72% tiles=3) nodes=42
+10:48:20  ids+: hover_system_icons_container,edit,carrier1,batteryRemainingIcon,mobile_carrier_text
+10:48:20  ids+: quick_settings_panel,split_shade_status_bar,slider,qs_pager,qs_footer,multi_user_switch,settings_button_container,pm_lite,carrier_group,clock
+10:48:19  sysui: "Lock screen"
+10:47:49  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+10:47:49  avoid: no room between notifications and lock icon busy%=0-5 8-10 25-71 84-96
+10:47:49  ids+: device_entry_icon_view,lockscreen_clock_view_large,device_entry_icon_fg,wifi_signal
+10:47:49  win: app=false keyguardWin=true leaving=false
+10:47:47  sysui: "Lock screen 10
+47 Mon, Nov 30 T-Mobile 100%"
+10:47:47  sysui: "Lock screen"
+10:47:47  bar shown over lock screen
+10:47:47  avoid: 300dp -> 346dp busy%=0-5 19-21 91-96
+10:47:46  shade: off nodes=11
+10:47:46  ids+: legacy_window_root,notification_panel,date,keyguard_carrier_text,system_icons,keyguard_bottom_area,mobile_combo,battery,keyguard_indication_text_bottom
+10:47:38  using: com.elias.lockbar
+10:47:38  sessions: com.google.android.googlequicksearchbox NONE LOCAL; com.elias.lockbar PLAYING LOCAL; 
+10:47:34  service connected
+10:47:34  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
