@@ -19,16 +19,24 @@ adb shell settings put global transition_animation_scale 1
 adb shell svc power stayon false
 adb shell settings put system screen_off_timeout 600000
 
+adb logcat -c
 adb install -r "$APK" || { note "FAIL install"; exit 1; }
+sleep 2
 # Same as "App info > Allow restricted settings" on the phone; otherwise Android skips
 # the accessibility service ("disallowed by AppOps").
 adb shell appops set "$PKG" ACCESS_RESTRICTED_SETTINGS allow
 adb shell cmd notification allow_listener "$PKG/$PKG.MediaListener"
-adb shell settings put secure enabled_accessibility_services "$PKG/$PKG.LockBarService"
-adb shell settings put secure accessibility_enabled 1
-sleep 2
+note "appops: $(adb shell appops get "$PKG" ACCESS_RESTRICTED_SETTINGS 2>&1)"
+for attempt in 1 2 3; do
+  adb shell settings put secure enabled_accessibility_services "$PKG/$PKG.LockBarService"
+  adb shell settings put secure accessibility_enabled 1
+  sleep 3
+  cur=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
+  note "a11y attempt $attempt: $cur"
+  case "$cur" in *LockBarService*) break;; esac
+done
+adb logcat -d | grep -iE "AccessibilitySecurityPolicy|AccessibilityManager.*lockbar|restricted" | tail -10 | tee -a "$OUT/summary.txt"
 adb shell locksettings set-pin 1234 >/dev/null   # secure lock, like the phone
-adb logcat -c
 adb shell am start -W -n "$PKG/.TestPlayerActivity" >/dev/null
 sleep 3
 
