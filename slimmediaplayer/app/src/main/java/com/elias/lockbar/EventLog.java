@@ -10,11 +10,11 @@ import java.util.Locale;
 
 /**
  * Tiny on-device log so the spike can be tested without adb: the service
- * writes here, MainActivity shows it. Keeps the last ~40 lines.
+ * writes here, MainActivity shows it. Keeps the last ~100 lines.
  */
 final class EventLog {
     static final String KEY = "event_log";
-    private static final int MAX_LINES = 40;
+    private static final int MAX_LINES = 100;
 
     private EventLog() { }
 

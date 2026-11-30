@@ -1,6 +1,7 @@
 package com.elias.lockbar;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.animation.ValueAnimator;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
@@ -47,6 +48,8 @@ import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
@@ -56,6 +59,7 @@ import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -110,9 +114,53 @@ public class LockBarService extends AccessibilityService
     private SharedPreferences prefs;
 
     private boolean connected;
-    /** True while SystemUI reports the notification shade / quick settings as open. */
-    private boolean shadeOpen;
+    /** Pane-title guess (old detector); only trusted while SystemUI's layout can't be read. */
+    private boolean shadePane;
     private String lastSysui = "";
+
+    // ---- SystemUI layout awareness (see scanSysui). Only ids, classes and bounds are read, never text.
+    private static final String SYSUI = "com.android.systemui";
+    private static final long SCAN_MIN_MS = 120;
+    private static final int SCAN_MAX_NODES = 600;
+    /** Visible ids that mean quick settings / the shade is expanded. */
+    private static final String[] QS_IDS = {
+            "quick_settings_panel", "quick_qs_panel", "qs_pager", "qs_footer_actions", "brightness_slider" };
+    /** Visible ids that mean the PIN / pattern / password screen is up. */
+    private static final String[] BOUNCER_IDS = {
+            "pinEntry", "lockPatternView", "passwordEntry",
+            "keyguard_pin_view", "keyguard_pattern_view", "keyguard_password_view" };
+    /** Containers that count as one obstacle even though they have children. */
+    private static final String[] ROW_IDS = {
+            "expandableNotificationRow", "notification_row", "notificationShelf", "notification_shelf" };
+    /** Whether window-content events are currently requested (only while the bar may show). */
+    private boolean contentEvents;
+    private boolean scanPending;
+    private long lastScanAt;
+    /** The last scan could read SystemUI's node tree. */
+    private boolean scanValid;
+    /** Scan result: shade / quick settings / bouncer is covering the lock screen. */
+    private boolean shadeScan;
+    /** Scan result: an app window showed up or the keyguard window went away while still "locked". */
+    private boolean kgLeaving;
+    private boolean seenClean;
+    /** ACTION_USER_PRESENT arrived; stay away until the keyguard state catches up. */
+    private boolean unlocking;
+    /** Merged vertical bands [top, bottom, top, bottom...] (screen px) used by lock-screen content. */
+    private int[] occ = new int[0];
+    private boolean layoutValid;
+    private int scanScreenH;
+    /** Gap between the screen bottom and the bottom our window is anchored to (nav bar inset). */
+    private int bottomInset;
+    private boolean touching;
+    private ValueAnimator yAnim;
+    private int yTarget;
+    private long lastYChange;
+    private String parkedWhy;
+    private String lastCoverLog = "";
+    private String lastAvoidLog = "";
+    private String lastWinLog = "";
+    private boolean warnedNoTree;
+    private final Set<String> loggedIds = new HashSet<>();
     private boolean listening;
     private boolean warnedNoAccess;
     private int lastDisplayState = Display.STATE_UNKNOWN;
@@ -245,6 +293,17 @@ public class LockBarService extends AccessibilityService
     private final Runnable reload = this::reloadSessions;
     private final Runnable recheck = this::refresh;
     private final Runnable tick = this::updateProgress;
+    private final Runnable scan = () -> runScan(true, false);
+    private final Runnable settle = () -> runScan(false, false);
+    private final Runnable clearUnlocking = () -> { unlocking = false; refresh(); };
+    /** While the bar is visible: notice the keyguard going away without waiting for an event. */
+    private final Runnable kgPoll = new Runnable() {
+        @Override public void run() {
+            if (!connected || bar == null || km == null) return;
+            if (!km.isKeyguardLocked() || !isAwake()) refresh();
+            else main.postDelayed(this, 150);
+        }
+    };
 
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener =
             controllers -> { watch(controllers); repick(); };
@@ -254,7 +313,14 @@ public class LockBarService extends AccessibilityService
             String action = intent.getAction();
             Log.d(TAG, "screen event: " + action);
             if (!connected) return;
-            if (Intent.ACTION_SCREEN_ON.equals(action)) {
+            if (Intent.ACTION_USER_PRESENT.equals(action)) {
+                // Unlock: go now, even if isKeyguardLocked() still says true for a moment.
+                unlocking = true;
+                removeBar();
+                main.removeCallbacks(clearUnlocking);
+                main.postDelayed(clearUnlocking, 1500);
+                refresh();
+            } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                 // Also retries after notification access was granted late, and
                 // resyncs in case a session callback was missed while dozing.
                 reloadSessions();
@@ -308,8 +374,15 @@ public class LockBarService extends AccessibilityService
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         // Catches lock/unlock transitions that don't turn the screen on/off.
-        if (!connected) return;
+        if (!connected || event == null) return;
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            // Frequent: only SystemUI's are interesting, and they only schedule a throttled scan.
+            CharSequence pkg = event.getPackageName();
+            if (pkg != null && SYSUI.contentEquals(pkg)) requestScan();
+            return;
+        }
         trackShade(event);
+        requestScan();
         if (!listening) reloadSessions();
         else refresh();
     }
@@ -335,9 +408,9 @@ public class LockBarService extends AccessibilityService
         }
         String low = text.toLowerCase(java.util.Locale.ROOT);
         if (low.contains("shade") || low.contains("quick settings") || low.contains("notification")) {
-            shadeOpen = true;
+            shadePane = true;
         } else if (low.contains("lock screen") || low.contains("lockscreen") || low.contains("keyguard")) {
-            shadeOpen = false;
+            shadePane = false;
         }
     }
 
@@ -362,6 +435,14 @@ public class LockBarService extends AccessibilityService
         try { dm.unregisterDisplayListener(displayListener); } catch (Exception ignored) { }
         try { msm.removeOnActiveSessionsChangedListener(sessionsListener); } catch (Exception ignored) { }
         listening = false;
+        scanPending = false;
+        contentEvents = false;
+        scanValid = false;
+        layoutValid = false;
+        shadeScan = false;
+        kgLeaving = false;
+        seenClean = false;
+        unlocking = false;
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this);
         watch(null);
         current = null;
@@ -384,11 +465,11 @@ public class LockBarService extends AccessibilityService
         try {
             WindowManager.LayoutParams lp = (WindowManager.LayoutParams) bar.getLayoutParams();
             lp.width = barWidth();
-            lp.y = barY();
             wm.updateViewLayout(bar, lp);
         } catch (Exception e) {
             Log.w(TAG, "relayout failed: " + e);
         }
+        place(true);
     }
 
     private void scheduleRechecks() {
@@ -577,36 +658,429 @@ public class LockBarService extends AccessibilityService
 
     // ---------------------------------------------------------------- overlay
 
+    /** Interactive and the panel really on (not AOD / dozing, not the first dark frames of a wake). */
+    private boolean isAwake() {
+        if (pm != null && !pm.isInteractive()) return false;
+        Display d = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
+        int st = d == null ? Display.STATE_UNKNOWN : d.getState();
+        return st != Display.STATE_OFF && st != Display.STATE_DOZE && st != Display.STATE_DOZE_SUSPEND;
+    }
+
     private void refresh() {
         if (!connected || km == null) return;
-        boolean awake = pm == null || pm.isInteractive();
+        boolean awake = isAwake();
         boolean locked = km.isKeyguardLocked();
-        if (!awake || !locked) shadeOpen = false;
-        boolean show = awake && locked && current != null && !shadeOpen && dismissedAt == 0;
+        if (!awake || !locked) {
+            shadePane = false;
+            shadeScan = false;
+            scanValid = false;
+            kgLeaving = false;
+            seenClean = false;
+            if (unlocking) { unlocking = false; main.removeCallbacks(clearUnlocking); }
+        }
+        if (!locked) layoutValid = false;
+        boolean watch = awake && locked && current != null && dismissedAt == 0;
+        setContentEvents(watch);
+        boolean covered = scanValid ? shadeScan : shadePane;
+        boolean show = watch && !covered && !kgLeaving && !unlocking;
         if (show) {
             if (bar == null) showBar();
-            else if (bar.getVisibility() != View.VISIBLE) {
-                // Waking up: the window stayed attached while dozing, so it is instant.
-                bar.setVisibility(View.VISIBLE);
-                hiding = false;
-                if (pill != null) { pill.animate().cancel(); pill.setAlpha(1f); pill.setTranslationY(0f);
-                    pill.setScaleX(1f); pill.setScaleY(1f); }
-            } else if (hiding) reveal();
+            else if (bar.getVisibility() != View.VISIBLE) unpark();
+            else if (hiding) reveal();
+            main.removeCallbacks(kgPoll);
+            if (bar != null) main.postDelayed(kgPoll, 150);
         } else if (bar != null) {
-            if (!awake && locked && current != null) {
-                // Screen off / AOD: keep the window attached but invisible, so waking is instant.
-                main.removeCallbacks(tick);
-                if (pill != null) pill.animate().cancel();
-                if (expanded) setExpanded(false, false);
-                bar.setVisibility(View.INVISIBLE);
-            } else if (!locked) {
-                // Unlocked: get out of the way immediately.
+            main.removeCallbacks(kgPoll);
+            if (!locked || unlocking) {
+                // Unlocked: get out of the way immediately, no animation.
                 removeBar();
+            } else if (current != null && dismissedAt == 0) {
+                // Screen off / AOD / shade open / keyguard covered: keep the window attached
+                // but invisible and untouchable, so coming back is instant.
+                park(!awake ? "screen off" : kgLeaving ? "keyguard covered" : "shade");
             } else if (!hiding) {
                 hideBar();
             }
         }
         render();
+    }
+
+    private void park(String why) {
+        if (bar == null) return;
+        if (bar.getVisibility() != View.VISIBLE && why.equals(parkedWhy)) return;
+        parkedWhy = why;
+        main.removeCallbacks(tick);
+        if (pill != null) pill.animate().cancel();
+        if (expanded) setExpanded(false, false);
+        if (bar.getVisibility() == View.VISIBLE) {
+            bar.setVisibility(View.INVISIBLE);
+            // An invisible window would still swallow touches meant for the tiles under it.
+            setTouchable(false);
+            if (!"screen off".equals(why)) EventLog.add(this, "bar hidden (" + why + ")");
+        }
+    }
+
+    private void unpark() {
+        place(false);
+        bar.setVisibility(View.VISIBLE);
+        setTouchable(true);
+        hiding = false;
+        if (!"screen off".equals(parkedWhy)) EventLog.add(this, "bar back");
+        parkedWhy = null;
+        if (pill != null) {
+            // Short fade so it does not pop at full brightness ahead of the lock screen on wake.
+            pill.animate().cancel();
+            pill.setTranslationY(0f);
+            pill.setScaleX(1f);
+            pill.setScaleY(1f);
+            pill.setAlpha(0f);
+            pill.animate().alpha(1f).setDuration(220).setInterpolator(new DecelerateInterpolator()).start();
+        }
+    }
+
+    private void setTouchable(boolean touchable) {
+        if (bar == null) return;
+        try {
+            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) bar.getLayoutParams();
+            int flags = touchable ? lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    : lp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            if (flags == lp.flags) return;
+            lp.flags = flags;
+            wm.updateViewLayout(bar, lp);
+        } catch (Exception e) {
+            Log.w(TAG, "touchable failed: " + e);
+        }
+    }
+
+    // ---------------------------------------------------------------- SystemUI layout
+
+    /** Content-changed events are noisy, so they are only requested while the bar may be on screen. */
+    private void setContentEvents(boolean on) {
+        if (on == contentEvents) return;
+        try {
+            AccessibilityServiceInfo info = getServiceInfo();
+            if (info == null) return;
+            int base = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED | AccessibilityEvent.TYPE_WINDOWS_CHANGED;
+            info.eventTypes = on ? base | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED : base;
+            setServiceInfo(info);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "setServiceInfo failed: " + e);
+            return;
+        }
+        contentEvents = on;
+        if (on) {
+            // Know the layout before the bar is shown, so it does not jump afterwards.
+            runScan(true, true);
+        } else {
+            scanPending = false;
+            main.removeCallbacks(scan);
+            main.removeCallbacks(settle);
+        }
+    }
+
+    /** At most one scan per SCAN_MIN_MS; the first event of a burst scans right away. */
+    private void requestScan() {
+        if (!contentEvents || scanPending) return;
+        scanPending = true;
+        main.postDelayed(scan, Math.max(0, lastScanAt + SCAN_MIN_MS - SystemClock.uptimeMillis()));
+    }
+
+    /**
+     * Reads SystemUI's windows and node tree (ids, class names, bounds - never text) to learn:
+     * is the shade / quick settings / PIN screen up, is the keyguard being covered or leaving,
+     * and which vertical bands of the lock screen are in use.
+     */
+    private void runScan(boolean again, boolean fromRefresh) {
+        scanPending = false;
+        main.removeCallbacks(scan);
+        main.removeCallbacks(settle);
+        if (!connected || !contentEvents) return;
+        lastScanAt = SystemClock.uptimeMillis();
+
+        boolean wasCovered = shadeScan, wasLeaving = kgLeaving, wasValid = scanValid;
+        int[] oldOcc = occ;
+        try {
+            scanSysui();
+        } catch (RuntimeException e) {
+            // Fail safe: behave as before this feature existed.
+            scanValid = false;
+            Log.w(TAG, "scan failed: " + e);
+        }
+        // One more look after things settle; keep looking while hidden so the bar always comes back.
+        if (again) main.postDelayed(settle, 450);
+        else if (shadeScan || kgLeaving) main.postDelayed(settle, 700);
+
+        if (fromRefresh) return;
+        if (wasCovered != shadeScan || wasLeaving != kgLeaving || wasValid != scanValid) refresh();
+        if (!Arrays.equals(oldOcc, occ)) place(true);
+    }
+
+    private void scanSysui() {
+        Rect r = new Rect();
+        int sw, sh;
+        Rect screen = wm.getCurrentWindowMetrics().getBounds();
+        sw = screen.width();
+        sh = screen.height();
+
+        List<AccessibilityWindowInfo> wins = null;
+        try { wins = getWindows(); } catch (RuntimeException ignored) { }
+        List<AccessibilityNodeInfo> roots = new ArrayList<>();
+        boolean app = false, big = false;
+        boolean winsKnown = wins != null && !wins.isEmpty();
+        if (winsKnown) {
+            for (AccessibilityWindowInfo w : wins) {
+                if (w == null) continue;
+                int type = w.getType();
+                if (type == AccessibilityWindowInfo.TYPE_APPLICATION) { app = true; continue; }
+                if (type != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                w.getBoundsInScreen(r);
+                if (r.height() >= sh * 0.6f) big = true;
+                AccessibilityNodeInfo root = null;
+                try { root = w.getRoot(); } catch (RuntimeException ignored) { }
+                CharSequence pkg = root == null ? null : root.getPackageName();
+                if (pkg != null && SYSUI.contentEquals(pkg)) roots.add(root);
+            }
+        }
+        if (roots.isEmpty()) {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            CharSequence pkg = root == null ? null : root.getPackageName();
+            if (pkg != null && SYSUI.contentEquals(pkg)) roots.add(root);
+        }
+
+        // Keyguard covered (camera, call) or on its way out: an app window appeared, or the
+        // full-screen system window went away. Only trusted after the normal state was seen once.
+        if (winsKnown) {
+            if (big && !app) {
+                seenClean = true;
+                kgLeaving = false;
+            } else if (seenClean) {
+                kgLeaving = true;
+            }
+            String win = "app=" + app + " keyguardWin=" + big + " leaving=" + kgLeaving;
+            if (!win.equals(lastWinLog)) {
+                lastWinLog = win;
+                EventLog.add(this, "win: " + win);
+            }
+        }
+
+        if (roots.isEmpty()) {
+            scanValid = false;
+            if (!warnedNoTree) {
+                warnedNoTree = true;
+                EventLog.add(this, "scan: no SystemUI tree (turn the accessibility service off and on?)");
+            }
+            return;
+        }
+        warnedNoTree = false;
+
+        int nodes = 0, tiles = 0;
+        String qsId = null, bouncerId = null;
+        List<int[]> spans = new ArrayList<>();
+        List<String> newIds = null;
+        int minH = dp(4), maxH = sh / 2;
+        ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>(roots);
+        while (!queue.isEmpty() && nodes < SCAN_MAX_NODES) {
+            AccessibilityNodeInfo n = queue.poll();
+            nodes++;
+            if (!n.isVisibleToUser()) continue; // nothing below it is visible either
+            n.getBoundsInScreen(r);
+            int children = n.getChildCount();
+            boolean row = false;
+            boolean tile = false;
+            String id = n.getViewIdResourceName();
+            if (id != null) {
+                int slash = id.lastIndexOf('/');
+                if (slash >= 0) id = id.substring(slash + 1);
+                if (loggedIds.size() < 200 && loggedIds.add(id)) {
+                    if (newIds == null) newIds = new ArrayList<>();
+                    newIds.add(id);
+                }
+                if (qsId == null && r.height() > 0 && matches(id, QS_IDS)) qsId = id;
+                if (bouncerId == null && r.height() > 0 && matches(id, BOUNCER_IDS)) bouncerId = id;
+                row = matches(id, ROW_IDS);
+                tile = id.contains("qs_tile") || id.startsWith("tile_");
+            }
+            // Quick-settings tiles are toggles; the plain lock screen has none.
+            CharSequence cls = n.getClassName();
+            if (tile || n.isCheckable() || (cls != null && cls.toString().endsWith(".Switch"))) tiles++;
+            // Drawn things (leaves) and whole notification rows are obstacles; big containers are not.
+            if ((children == 0 || row) && r.height() >= minH && r.height() <= maxH
+                    && r.width() > 0 && r.right > 0 && r.left < sw && r.bottom > 0 && r.top < sh) {
+                spans.add(new int[] { Math.max(0, r.top), Math.min(sh, r.bottom) });
+            }
+            if (row) continue;
+            for (int i = 0; i < children; i++) {
+                AccessibilityNodeInfo c = null;
+                try { c = n.getChild(i); } catch (RuntimeException ignored) { }
+                if (c != null) queue.add(c);
+            }
+        }
+
+        if (newIds != null) {
+            // New ids only, a few per line, so the in-app log can be used to tune the lists above.
+            StringBuilder sb = new StringBuilder();
+            for (String s : newIds) {
+                if (sb.length() + s.length() > 150) { EventLog.add(this, "ids+: " + sb); sb.setLength(0); }
+                if (sb.length() > 0) sb.append(',');
+                sb.append(s);
+            }
+            if (sb.length() > 0) EventLog.add(this, "ids+: " + sb);
+        }
+
+        String why = bouncerId != null ? "bouncer id=" + bouncerId
+                : qsId != null ? "id=" + qsId
+                : tiles >= 2 ? "tiles=" + tiles : null;
+        shadeScan = why != null;
+        scanValid = true;
+        String cover = why == null ? "off" : "on (" + why + ")";
+        if (!cover.equals(lastCoverLog)) {
+            lastCoverLog = cover;
+            EventLog.add(this, "shade: " + cover + " nodes=" + nodes);
+        }
+
+        // The lock-screen layout is only meaningful while nothing covers it.
+        if (!shadeScan && !kgLeaving) {
+            occ = merge(spans);
+            scanScreenH = sh;
+            layoutValid = true;
+        }
+    }
+
+    private static boolean matches(String id, String[] candidates) {
+        for (String c : candidates) if (id.contains(c)) return true;
+        return false;
+    }
+
+    /** Sorted, merged [top, bottom] pairs. */
+    private static int[] merge(List<int[]> spans) {
+        spans.sort((a, b) -> Integer.compare(a[0], b[0]));
+        int[] out = new int[spans.size() * 2];
+        int n = 0;
+        for (int[] s : spans) {
+            if (n > 0 && s[0] <= out[n - 1]) out[n - 1] = Math.max(out[n - 1], s[1]);
+            else { out[n++] = s[0]; out[n++] = s[1]; }
+        }
+        return Arrays.copyOf(out, n);
+    }
+
+    /**
+     * Where a box of this height can sit without touching lock-screen content, as close as
+     * possible to the wanted position. Both values are the box's bottom edge measured up from
+     * the screen bottom. Returns the wanted position when the layout is unknown, -1 if nothing fits.
+     */
+    private int fit(int height, int wantBottom) {
+        if (!layoutValid || occ.length == 0 || scanScreenH <= 0) return wantBottom;
+        int sh = scanScreenH;
+        int gap = dp(6);
+        int wantTop = sh - wantBottom - height;
+        int best = -1;
+        int bestCost = Integer.MAX_VALUE;
+        for (int i = 0; i <= occ.length; i += 2) {
+            int top = (i == 0 ? 0 : occ[i - 1]) + gap;
+            int bottom = (i == occ.length ? sh : occ[i]) - gap;
+            if (bottom - top < height) continue;
+            int t = Math.max(top, Math.min(wantTop, bottom - height));
+            int cost = Math.abs(t - wantTop);
+            if (cost < bestCost) { bestCost = cost; best = t; }
+        }
+        return best < 0 ? -1 : sh - best - height;
+    }
+
+    /** The user's chosen position (slider / drag), as the pill's bottom above the screen bottom. */
+    private int wantedBottom() {
+        return dp(prefs.getInt(KEY_Y_DP, DEFAULT_Y_DP)) + bottomInset;
+    }
+
+    /** Bottom of the collapsed pill: the user's position, nudged into the nearest free band. */
+    private int collapsedBottom() {
+        int want = wantedBottom();
+        int b = fit(dp(BAR_HEIGHT_DP), want);
+        String note = !layoutValid ? "" : b < 0 ? "no free band, staying at " + pxToDp(want) + "dp"
+                : b == want ? "" : pxToDp(want) + "dp -> " + pxToDp(b) + "dp";
+        if (!note.equals(lastAvoidLog)) {
+            lastAvoidLog = note;
+            if (note.isEmpty()) EventLog.add(this, "avoid: at chosen position");
+            else EventLog.add(this, "avoid: " + note + " busy%=" + busy());
+        }
+        return b < 0 ? want : b;
+    }
+
+    /** Occupied bands as percentages of the screen height, e.g. "0-5 8-14 27-33". */
+    private String busy() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i + 1 < occ.length && scanScreenH > 0; i += 2) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(occ[i] * 100 / scanScreenH).append('-').append(occ[i + 1] * 100 / scanScreenH);
+        }
+        return sb.toString();
+    }
+
+    private int pxToDp(int px) {
+        return Math.round(px / getResources().getDisplayMetrics().density);
+    }
+
+    /** Moves the window to where the pill / card should be for the current layout and state. */
+    private void place(boolean animate) {
+        if (bar == null || touching) return;
+        measureInset();
+        int b = collapsedBottom();
+        if (expanded) {
+            // Wanting the same bottom edge = grow upward; otherwise the card slides down / away.
+            int cb = fit(dp(BAR_HEIGHT_DP) + dp(EXTRA_DP), b);
+            if (cb < 0) {
+                EventLog.add(this, "no room for the card");
+                setExpanded(false, animate); // places again, collapsed
+                return;
+            }
+            b = cb;
+        }
+        moveTo(Math.max(0, b - bottomInset - dp(PAD_V_DP)), animate);
+    }
+
+    /** Learns the nav-bar inset from where the window really ended up. */
+    private void measureInset() {
+        if (bar == null || !bar.isLaidOut() || yAnim != null || scanScreenH <= 0) return;
+        if (heightAnim != null && heightAnim.isRunning()) return;
+        // The window manager applies moves a little later; only trust a position that has settled.
+        if (SystemClock.uptimeMillis() - lastYChange < 500) return;
+        int[] loc = new int[2];
+        bar.getLocationOnScreen(loc);
+        WindowManager.LayoutParams lp = (WindowManager.LayoutParams) bar.getLayoutParams();
+        int inset = scanScreenH - lp.y - (loc[1] + bar.getHeight());
+        if (inset >= 0 && inset < dp(80)) bottomInset = inset;
+    }
+
+    private void moveTo(final int y, boolean animate) {
+        final View target = bar;
+        final WindowManager.LayoutParams lp = (WindowManager.LayoutParams) target.getLayoutParams();
+        if (yAnim != null && yTarget == y) return; // already on its way there
+        if (yAnim != null) { yAnim.cancel(); yAnim = null; }
+        if (lp.y == y) return;
+        yTarget = y;
+        lastYChange = SystemClock.uptimeMillis();
+        if (!animate || target.getVisibility() != View.VISIBLE) {
+            lp.y = y;
+            try { wm.updateViewLayout(target, lp); } catch (Exception ignored) { }
+            return;
+        }
+        if (Math.abs(lp.y - y) < dp(4)) return; // don't chase small layout jitter
+        // Same timing as the height animation, so a card growing downward keeps its top still.
+        final ValueAnimator a = ValueAnimator.ofInt(lp.y, y);
+        a.setDuration(280);
+        a.setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f));
+        a.addUpdateListener(an -> {
+            if (bar != target) return;
+            lp.y = (Integer) an.getAnimatedValue();
+            lastYChange = SystemClock.uptimeMillis();
+            try { wm.updateViewLayout(target, lp); } catch (Exception ignored) { }
+        });
+        a.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (yAnim == a) yAnim = null;
+            }
+        });
+        yAnim = a;
+        a.start();
     }
 
     private int barWidth() {
@@ -620,8 +1094,8 @@ public class LockBarService extends AccessibilityService
     }
 
     private int barY() {
-        // Bottom-anchored: KEY_Y_DP is where the visible pill ends; the window ends PAD_V_DP below it.
-        return Math.max(0, dp(prefs.getInt(KEY_Y_DP, DEFAULT_Y_DP)) - dp(PAD_V_DP));
+        // Bottom-anchored: the window ends PAD_V_DP below the visible pill.
+        return Math.max(0, collapsedBottom() - bottomInset - dp(PAD_V_DP));
     }
 
     private void showBar() {
@@ -766,6 +1240,7 @@ public class LockBarService extends AccessibilityService
             return;
         }
         bar = root;
+        parkedWhy = null;
         pill = p;
         texts = col;
         View.OnTouchListener drag = dragListener();
@@ -844,6 +1319,8 @@ public class LockBarService extends AccessibilityService
         volumeTouch = false;
         actionsSig = null;
         if (heightAnim != null) { heightAnim.cancel(); heightAnim = null; }
+        if (yAnim != null) { yAnim.cancel(); yAnim = null; }
+        touching = false;
         artSource = null;
         hiding = false;
     }
@@ -871,6 +1348,8 @@ public class LockBarService extends AccessibilityService
                 WindowManager.LayoutParams lp = (WindowManager.LayoutParams) bar.getLayoutParams();
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
+                        touching = true;
+                        if (yAnim != null) { yAnim.cancel(); yAnim = null; }
                         downRawY = e.getRawY();
                         downRawX = e.getRawX();
                         downY = lp.y;
@@ -900,11 +1379,13 @@ public class LockBarService extends AccessibilityService
                         }
                         // Gravity is BOTTOM, so moving the finger up increases y.
                         lp.y = Math.max(0, downY - Math.round(e.getRawY() - downRawY));
+                        lastYChange = SystemClock.uptimeMillis();
                         try { wm.updateViewLayout(bar, lp); } catch (Exception ignored) { }
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         main.removeCallbacks(arm);
+                        touching = false;
                         if (!dragging && !swiped && e.getActionMasked() == MotionEvent.ACTION_UP
                                 && e.getEventTime() - e.getDownTime() < LONG_PRESS_MS) {
                             setExpanded(!expanded, true); // plain tap
@@ -917,6 +1398,8 @@ public class LockBarService extends AccessibilityService
                             prefs.edit().putInt(KEY_Y_DP, bottomDp).apply();
                             EventLog.add(LockBarService.this, "moved bar to " + bottomDp + " dp from bottom");
                         }
+                        // Settle into the nearest free band (also when the position did not change).
+                        place(true);
                         return true;
                     default:
                         return true;
@@ -1060,9 +1543,18 @@ public class LockBarService extends AccessibilityService
         return t;
     }
 
-    /** Tap (or swipe up) grows the pill into a card; it grows upward since the bar is bottom-anchored. */
+    /**
+     * Tap (or swipe up) grows the pill into a card. It grows upward when there is room above,
+     * otherwise downward / into the nearest free band (see place), and refuses when the
+     * lock-screen layout is known and the card fits nowhere.
+     */
     private void setExpanded(boolean e, boolean animate) {
         if (pill == null || extra == null || e == expanded) return;
+        if (e && fit(dp(BAR_HEIGHT_DP) + dp(EXTRA_DP), collapsedBottom()) < 0) {
+            EventLog.add(this, "no room for the card");
+            pill.performHapticFeedback(HapticFeedbackConstants.REJECT);
+            return;
+        }
         expanded = e;
         EventLog.add(this, e ? "expanded" : "collapsed");
         final View panel = extra;
@@ -1096,6 +1588,11 @@ public class LockBarService extends AccessibilityService
                     .withEndAction(() -> { if (!expanded) panel.setVisibility(View.GONE); })
                     .start();
         }
+        // A swipe-up expands mid-touch; the window still has to follow.
+        boolean wasTouching = touching;
+        touching = false;
+        place(animate);
+        touching = wasTouching;
         render();
     }
 
