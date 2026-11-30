@@ -161,6 +161,18 @@ pill_lines locked_notif
 band2=$(band_check "$rectl" "$place" "")
 note "bottom band with a notification: $band2"
 
+note "== swipe down on the pill (must NOT hide it)"
+rect=$(eventlog | grep -m1 -oE 'rect: pill \[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | tr '\n' ' ')
+if [ -n "$rect" ]; then
+  set -- $rect; px=$(( ($1 + $3) / 2 )); py=$(( ($2 + $4) / 2 ))
+  adb shell input swipe $px $py $px $((py + 220)) 120   # quick, long flick down
+  sw=$(shot swipe_down 2 | tail -1)
+  case "$sw" in "bar shown"*|"bar back"*) note "ok   still shown after a swipe down on the pill";;
+    *) note "FAIL hidden by a swipe down on the pill ($sw)"; FAIL=1;; esac
+else
+  note "warn no pill rect in the log, swipe-down test skipped"
+fi
+
 note "== notification shade"
 # The full notification list pulled down over the lock screen: the pill must hide.
 # 1) "cmd statusbar expand-notifications" (not reliable over the keyguard on every image),

@@ -1755,8 +1755,8 @@ public class LockBarService extends AccessibilityService {
 
     /**
      * Touches on the artwork / text: tap = expand or collapse, horizontal swipe = other app,
-     * swipe up = expand (the card grows upward), swipe down = collapse, quick flick down on the
-     * collapsed pill = dismiss. The pill's position is fixed (see target()); no dragging.
+     * swipe up = expand (the card grows upward), swipe down = collapse. No swipe-to-dismiss.
+     * The pill's position is fixed (see target()); no dragging.
      */
     private View.OnTouchListener dragListener() {
         return new View.OnTouchListener() {
@@ -1782,7 +1782,7 @@ public class LockBarService extends AccessibilityService {
                             swiped = true;
                             switchSession(dx < 0 ? 1 : -1);
                         }
-                        // Vertical swipe: up expands; down collapses, or dismisses when collapsed.
+                        // Vertical swipe: up expands; down collapses (no dismiss).
                         if (!swiped && Math.abs(dy) > dp(36) && Math.abs(dy) > Math.abs(dx) * 1.5f) {
                             if (dy < 0) {
                                 swiped = true;
@@ -1790,14 +1790,11 @@ public class LockBarService extends AccessibilityService {
                             } else if (expanded) {
                                 swiped = true;
                                 setExpanded(false, true);
-                            } else if (dy > dp(DISMISS_DP) && dy > Math.abs(dx) * 2f) {
-                                // Collapsed + down = dismiss, but only for a quick, long flick.
+                            } else {
+                                // Collapsed + down: nothing. Swipe-to-dismiss was removed (build 113
+                                // feedback: a slight downward slide hid the bar for the whole lock
+                                // screen). Like Samsung's Now Bar, the pill stays put.
                                 swiped = true;
-                                long ms = e.getEventTime() - e.getDownTime();
-                                String how = "swipe dy=" + pxToDp(Math.round(dy)) + "dp " + ms + "ms from y="
-                                        + Math.round(downRawY * 100 / screenH()) + "%";
-                                if (ms <= DISMISS_MS) dismiss(how);
-                                else EventLog.add(LockBarService.this, "swipe down ignored (too slow): " + how);
                             }
                         }
                         return true;
