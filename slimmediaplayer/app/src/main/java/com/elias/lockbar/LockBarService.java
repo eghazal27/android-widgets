@@ -963,27 +963,47 @@ public class LockBarService extends AccessibilityService
         return Arrays.copyOf(out, n);
     }
 
+    /** Screen height in px (from the last scan, else the window metrics). */
+    private int screenH() {
+        if (scanScreenH > 0) return scanScreenH;
+        try { return wm.getCurrentWindowMetrics().getBounds().height(); }
+        catch (RuntimeException e) { return getResources().getDisplayMetrics().heightPixels; }
+    }
+
     /**
-     * Where a box of this height can sit without touching lock-screen content, as close as
-     * possible to the wanted position. Both values are the box's bottom edge measured up from
-     * the screen bottom. Returns the wanted position when the layout is unknown, -1 if nothing fits.
+     * The only part of the lock screen the bar may use: below the clock / date / weather /
+     * notifications and above the lock icon / bottom shortcuts. [top, bottom] in screen px.
+     * Never above 28% of the screen (clock + date + weather live there on a Pixel), never
+     * below 68% (lock icon), whatever the scan says.
+     */
+    private int[] zone() {
+        int sh = screenH();
+        int top = Math.round(sh * 0.28f);
+        int bottom = Math.round(sh * 0.68f);
+        if (layoutValid && occ.length > 0 && scanScreenH > 0) {
+            int split = Math.round(sh * 0.66f);
+            for (int i = 0; i + 1 < occ.length; i += 2) {
+                int t = occ[i], b = occ[i + 1];
+                if (t < split) top = Math.max(top, b);   // clock, date, notifications
+                else bottom = Math.min(bottom, t);       // lock icon, shortcuts
+            }
+        }
+        int gap = dp(8);
+        return new int[] { top + gap, Math.max(top + gap, bottom - gap) };
+    }
+
+    /**
+     * Where a box of this height can sit inside the zone, as close as possible to the wanted
+     * position. Both values are the box's bottom edge measured up from the screen bottom.
+     * Returns -1 if the zone is too small for it.
      */
     private int fit(int height, int wantBottom) {
-        if (!layoutValid || occ.length == 0 || scanScreenH <= 0) return wantBottom;
-        int sh = scanScreenH;
-        int gap = dp(6);
+        int sh = screenH();
+        int[] z = zone();
+        if (z[1] - z[0] < height) return -1;
         int wantTop = sh - wantBottom - height;
-        int best = -1;
-        int bestCost = Integer.MAX_VALUE;
-        for (int i = 0; i <= occ.length; i += 2) {
-            int top = (i == 0 ? 0 : occ[i - 1]) + gap;
-            int bottom = (i == occ.length ? sh : occ[i]) - gap;
-            if (bottom - top < height) continue;
-            int t = Math.max(top, Math.min(wantTop, bottom - height));
-            int cost = Math.abs(t - wantTop);
-            if (cost < bestCost) { bestCost = cost; best = t; }
-        }
-        return best < 0 ? -1 : sh - best - height;
+        int t = Math.max(z[0], Math.min(wantTop, z[1] - height));
+        return sh - t - height;
     }
 
     /** The user's chosen position (slider / drag), as the pill's bottom above the screen bottom. */
@@ -995,14 +1015,15 @@ public class LockBarService extends AccessibilityService
     private int collapsedBottom() {
         int want = wantedBottom();
         int b = fit(dp(BAR_HEIGHT_DP), want);
-        String note = !layoutValid ? "" : b < 0 ? "no free band, staying at " + pxToDp(want) + "dp"
+        String note = !layoutValid ? "" : b < 0 ? "no room between notifications and lock icon"
                 : b == want ? "" : pxToDp(want) + "dp -> " + pxToDp(b) + "dp";
         if (!note.equals(lastAvoidLog)) {
             lastAvoidLog = note;
             if (note.isEmpty()) EventLog.add(this, "avoid: at chosen position");
             else EventLog.add(this, "avoid: " + note + " busy%=" + busy());
         }
-        return b < 0 ? want : b;
+        if (b < 0) b = screenH() - zone()[1]; // lots of notifications: just above the lock icon
+        return b;
     }
 
     /** Occupied bands as percentages of the screen height, e.g. "0-5 8-14 27-33". */
@@ -1378,7 +1399,14 @@ public class LockBarService extends AccessibilityService
                             return true;
                         }
                         // Gravity is BOTTOM, so moving the finger up increases y.
-                        lp.y = Math.max(0, downY - Math.round(e.getRawY() - downRawY));
+                        // Clamped to the allowed zone: can't go over the clock/date or below the lock icon.
+                        int sh = screenH();
+                        int[] z = zone();
+                        int pillH = pill != null && pill.getHeight() > 0 ? pill.getHeight() : dp(BAR_HEIGHT_DP);
+                        int yMin = sh - z[1] - bottomInset - dp(PAD_V_DP);
+                        int yMax = Math.max(yMin, sh - z[0] - pillH - bottomInset - dp(PAD_V_DP));
+                        lp.y = Math.max(Math.max(0, yMin), Math.min(yMax,
+                                downY - Math.round(e.getRawY() - downRawY)));
                         lastYChange = SystemClock.uptimeMillis();
                         try { wm.updateViewLayout(bar, lp); } catch (Exception ignored) { }
                         return true;
