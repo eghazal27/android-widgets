@@ -46,7 +46,7 @@ public class LockBarService extends AccessibilityService
     static final String TAG = "LockBar";
     static final String PREFS = "lockbar";
     static final String KEY_Y_DP = "y_dp";
-    static final int DEFAULT_Y_DP = 150;
+    static final int DEFAULT_Y_DP = 240;
 
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -57,24 +57,27 @@ public class LockBarService extends AccessibilityService
     private SharedPreferences prefs;
 
     private MediaController controller;
+    private final java.util.List<MediaController> watched = new java.util.ArrayList<>();
+    private String lastSummary = "";
     private View bar;
     private TextView title;
     private ImageButton playPause;
 
+    // Registered on EVERY active session, so we notice when another app starts playing.
     private final MediaController.Callback controllerCallback = new MediaController.Callback() {
-        @Override public void onPlaybackStateChanged(PlaybackState state) { render(); }
+        @Override public void onPlaybackStateChanged(PlaybackState state) { repick(); }
         @Override public void onMetadataChanged(MediaMetadata metadata) { render(); }
         @Override public void onSessionDestroyed() { reloadSessions(); }
     };
 
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener =
-            controllers -> { pick(controllers); refresh(); };
+            controllers -> { watch(controllers); repick(); };
 
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             Log.d(TAG, "screen event: " + intent.getAction());
             // Keyguard state settles a moment after the broadcast.
-            main.postDelayed(LockBarService.this::refresh, 250);
+            main.postDelayed(LockBarService.this::repick, 250);
         }
     };
 
@@ -117,7 +120,8 @@ public class LockBarService extends AccessibilityService
         try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
         try { msm.removeOnActiveSessionsChangedListener(sessionsListener); } catch (Exception ignored) { }
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this);
-        setController(null);
+        watch(null);
+        controller = null;
         hideBar();
         super.onDestroy();
     }
@@ -135,33 +139,78 @@ public class LockBarService extends AccessibilityService
 
     private void reloadSessions() {
         try {
-            pick(msm.getActiveSessions(listener));
+            watch(msm.getActiveSessions(listener));
         } catch (SecurityException e) {
-            setController(null);
+            watch(null);
+        }
+        repick();
+    }
+
+    private void watch(List<MediaController> controllers) {
+        for (MediaController c : watched) c.unregisterCallback(controllerCallback);
+        watched.clear();
+        if (controllers != null) {
+            for (MediaController c : controllers) {
+                c.registerCallback(controllerCallback, main);
+                watched.add(c);
+            }
+        }
+    }
+
+    /**
+     * Prefer a session that is playing (or about to), then a paused one with metadata,
+     * then anything. Sessions come most-recent-first from the system.
+     */
+    private void repick() {
+        MediaController best = null;
+        int bestScore = -1;
+        StringBuilder summary = new StringBuilder();
+        for (MediaController c : watched) {
+            int st = stateOf(c);
+            summary.append(c.getPackageName()).append(' ').append(stateName(st))
+                    .append(' ').append(playbackType(c)).append("; ");
+            int score;
+            if (st == PlaybackState.STATE_PLAYING) score = 3;
+            else if (st == PlaybackState.STATE_BUFFERING || st == PlaybackState.STATE_CONNECTING) score = 2;
+            else if (c.getMetadata() != null) score = 1;
+            else score = 0;
+            if (score > bestScore) { best = c; bestScore = score; }
+        }
+        String sum = summary.length() == 0 ? "none" : summary.toString();
+        if (!sum.equals(lastSummary)) {
+            lastSummary = sum;
+            EventLog.add(this, "sessions: " + sum);
+        }
+        if (best != controller) {
+            controller = best;
+            if (controller != null) EventLog.add(this, "using: " + controller.getPackageName());
         }
         refresh();
     }
 
-    /** Prefer whatever is playing right now; otherwise the most recent session. */
-    private void pick(List<MediaController> controllers) {
-        MediaController chosen = null;
-        if (controllers != null) {
-            for (MediaController c : controllers) {
-                PlaybackState s = c.getPlaybackState();
-                if (s != null && s.getState() == PlaybackState.STATE_PLAYING) { chosen = c; break; }
-            }
-            if (chosen == null && !controllers.isEmpty()) chosen = controllers.get(0);
-        }
-        setController(chosen);
+    private static int stateOf(MediaController c) {
+        PlaybackState s = c.getPlaybackState();
+        return s == null ? PlaybackState.STATE_NONE : s.getState();
     }
 
-    private void setController(MediaController c) {
-        if (controller != null) controller.unregisterCallback(controllerCallback);
-        controller = c;
-        if (controller != null) {
-            controller.registerCallback(controllerCallback, main);
-            EventLog.add(this, "session: " + controller.getPackageName()
-                    + " (" + playbackType(controller) + ")");
+    private static String stateName(int st) {
+        switch (st) {
+            case PlaybackState.STATE_PLAYING: return "PLAYING";
+            case PlaybackState.STATE_PAUSED: return "PAUSED";
+            case PlaybackState.STATE_BUFFERING: return "BUFFERING";
+            case PlaybackState.STATE_CONNECTING: return "CONNECTING";
+            case PlaybackState.STATE_STOPPED: return "STOPPED";
+            case PlaybackState.STATE_NONE: return "NONE";
+            default: return "state" + st;
+        }
+    }
+
+    private String appLabel(String pkg) {
+        try {
+            return getPackageManager().getApplicationLabel(
+                    getPackageManager().getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception e) {
+            return pkg;
         }
     }
 
@@ -213,15 +262,15 @@ public class LockBarService extends AccessibilityService
         row.addView(button(android.R.drawable.ic_media_next, "next",
                 () -> controller.getTransportControls().skipToNext()));
 
+        int width = getResources().getDisplayMetrics().widthPixels - 2 * dp(16);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
+                width,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP;
-        lp.horizontalMargin = 0.04f;
+        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         lp.y = dp(prefs.getInt(KEY_Y_DP, DEFAULT_Y_DP));
 
         try {
@@ -266,8 +315,10 @@ public class LockBarService extends AccessibilityService
         MediaMetadata md = controller.getMetadata();
         String t = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_TITLE);
         String a = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        if (t == null) t = controller.getPackageName();
-        title.setText(a == null || a.isEmpty() ? t : t + "  ·  " + a);
+        String app = appLabel(controller.getPackageName());
+        if (t == null || t.isEmpty()) t = app;
+        else if (a == null || a.isEmpty()) a = app;
+        title.setText(a == null || a.isEmpty() || a.equals(t) ? t : t + "  ·  " + a);
 
         PlaybackState s = controller.getPlaybackState();
         boolean playing = s != null && s.getState() == PlaybackState.STATE_PLAYING;
