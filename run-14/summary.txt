@@ -1,0 +1,84 @@
+appops: No operations.
+Default mode: allow
+a11y attempt 1: null
+a11y attempt 2: com.elias.lockbar/com.elias.lockbar.LockBarService
+11-30 18:19:10.165   556  2196 D ConnectivityService: requestNetwork for uid/pid:1000/556 asUid: 10165 activeRequest: null callbackRequest: 72 [NetworkRequest [ REQUEST id=73, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10165 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false
+11-30 18:19:10.170   556   826 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=73, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10165 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:19:10.170   556   826 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=73, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10165 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:19:10.170   556   826 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=73, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10165 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:19:10.170   556   826 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=73, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10165 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:19:14.243   556   573 D ConnectivityService: requestNetwork for uid/pid:1000/556 asUid: 10143 activeRequest: null callbackRequest: 74 [NetworkRequest [ REQUEST id=75, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10143 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false
+11-30 18:19:14.285   556   826 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=75, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10143 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:19:14.285   556   826 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=75, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10143 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:19:14.285   556   826 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=75, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10143 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:19:14.285   556   826 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=75, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10143 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+== diagnostics
+a11y enabled: com.elias.lockbar/com.elias.lockbar.LockBarService
+     Bound services:{Service[label=SlimMediaPlayer, feedbackType[FEEDBACK_GENERIC], capabilities=1, eventTypes=[TYPE_WINDOW_STATE_CHANGED, TYPE_WINDOWS_CHANGED], notificationTimeout=100, requestA11yBtn=false]}
+     Enabled services:{{com.elias.lockbar/com.elias.lockbar.LockBarService}}
+[com.elias.lockbar][com.google.android.apps.wellbeing][com.google.android.inputmethod.latin][com.google.android.googlequicksearchbox][com.google.android.tts][com.google.android.googlequicksearchbox][com.google.android.as][com.google.android.apps.nexuslauncher]}]
+    state=null
+    SlimMediaPlayerTest com.elias.lockbar/SlimMediaPlayerTest/7 (userId=0)
+      state=PlaybackState {state=PLAYING(3), position=42000, buffered position=0, speed=1.0, updated=58625, actions=822, custom actions=[], active item id=-1, error=null}
+      state=PlaybackState {state=ERROR(7), position=0, buffered position=0, speed=0.0, updated=34302, actions=0, custom actions=[], active item id=-1, error=Bluetooth audio disconnected}
+lockbar.xml
+== lock + wake
+locked_1s      bar shown
+locked_4s      bar shown
+locked_9s      bar shown
+== placement (bottom pill)
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+rect: pill [151,1808][929,1955] of 1080x2400
+LockBar window: frame=[151,1787][929,1976]
+bottom band: ok pill y=1808-1955 (75%-81% of 2400, measured rect); lock icon y=2018-2206, above it, gap 63 px (24 dp)
+after_dump     bar shown
+own notifications: none
+locked_notif   bar shown
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+rect: pill [151,1808][929,1955] of 1080x2400
+bottom band with a notification: ok pill y=1808-1955 (75%-81% of 2400, measured rect); lock icon y=2018-2206, above it, gap 63 px (24 dp)
+== swipe down on the pill (must NOT hide it)
+swipe_down     bar shown
+ok   still shown after a swipe down on the pill
+== notification shade
+shade_cmd_open bar shown
+  shade: off nodes=13
+shade_cmd_closed bar shown
+shade_open     bar shown
+  shade: off nodes=13
+shade_closed   bar shown
+== quick settings
+qs_open        bar back
+qs_closed      bar back
+== volume panel
+volume_on      bar back
+  volume: (no line)
+  cover: widgets page / dream overlay / volume panel off
+volume_off     bar back
+== screensaver (dream)
+dream service: com.android.dreams.basic/.Colors
+after start-dreaming: mWakefulness=Dreaming
+dream_on       bar hidden (dream)
+dream_off      bar back
+== pause from the app side
+paused         bar back
+== unlock (PIN)
+unlocked       bar hidden
+== verdict
+ok   bar still visible after 9 s locked
+ok   pill in the bottom band: pill y=1808-1955 (75%-81% of 2400, measured rect); lock icon y=2018-2206, above it, gap 63 px (24 dp)
+ok   pill still in the bottom band with a notification
+ok   placed by SystemUI ids
+ok   bar back after the uiautomator dump
+ok   no notification posted by the app
+ok   hidden over the screensaver
+ok   back after the screensaver
+warn not hidden with shade open via cmd statusbar (bar shown)
+ok   back after shade closed (cmd statusbar)
+warn not hidden with shade open (bar shown)
+ok   back after shade closed (gesture)
+warn not hidden with the volume panel (bar back, before: bar back)
+ok   back after the volume panel
+warn not hidden with QS open (bar back)
+ok   back after quick settings closed
+ok   gone after unlock
