@@ -74,15 +74,19 @@ s4=$(shot locked_4s 3 | tail -1)
 s9=$(shot locked_9s 5 | tail -1)
 
 note "== notification shade"
-adb shell cmd statusbar expand-notifications
+# Real gestures: "cmd statusbar" doesn't reliably open/close the shade over the keyguard.
+W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1); H=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2)
+pull_down() { adb shell input swipe $((W/2)) 5 $((W/2)) $((H*6/10)) 300; }
+push_up()   { adb shell input swipe $((W/2)) $((H*9/10)) $((W/2)) $((H/10)) 300; }
+pull_down
 sh1=$(shot shade_open 2 | tail -1)
-adb shell cmd statusbar collapse
+adb shell input keyevent KEYCODE_BACK
 sh2=$(shot shade_closed 2 | tail -1)
 
 note "== quick settings"
-adb shell cmd statusbar expand-settings
+pull_down; sleep 1; pull_down
 q1=$(shot qs_open 2 | tail -1)
-adb shell cmd statusbar collapse
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK
 q2=$(shot qs_closed 2 | tail -1)
 
 note "== pause from the app side"
@@ -109,5 +113,6 @@ case "$s9" in "bar shown"*|"bar back"*) note "ok   bar still visible after 9 s l
 case "$sh1" in "bar hidden"*) note "ok   hidden with shade open";; *) note "warn not hidden with shade open ($sh1)";; esac
 case "$sh2" in "bar shown"*|"bar back"*) note "ok   back after shade closed";; *) note "warn not back after shade closed ($sh2)";; esac
 case "$q1" in "bar hidden"*) note "ok   hidden with quick settings open";; *) note "warn not hidden with QS open ($q1)";; esac
+case "$q2" in "bar shown"*|"bar back"*) note "ok   back after quick settings closed";; *) note "warn not back after QS closed ($q2)";; esac
 case "$u" in "bar hidden"*) note "ok   gone after unlock";; *) note "warn state after unlock: $u";; esac
 exit $FAIL
