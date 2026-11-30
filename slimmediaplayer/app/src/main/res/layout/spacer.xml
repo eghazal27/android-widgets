@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Content of the "spacer" notification (see LockBarService.syncSpacer): one quiet line.
+     On the lock screen the bar is drawn exactly over this notification's row; the id is how
+     the accessibility scan recognises the row. Kept short so the row stays as low as the
+     system template allows. Colours are set from code. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/lockbar_spacer"
+    android:layout_width="match_parent"
+    android:layout_height="28dp"
+    android:gravity="center_vertical"
+    android:singleLine="true"
+    android:ellipsize="end"
+    android:textSize="14sp" />

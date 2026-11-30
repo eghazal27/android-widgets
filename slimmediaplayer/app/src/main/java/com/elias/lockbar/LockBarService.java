@@ -4,12 +4,16 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.animation.ValueAnimator;
 import android.app.KeyguardManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -33,6 +37,7 @@ import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -56,6 +61,7 @@ import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RemoteViews;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -77,16 +83,27 @@ import java.util.Set;
  *   1. Do taps on the bar reach us while the phone is locked?
  *   2. Do transport controls work for a cast session?
  */
-public class LockBarService extends AccessibilityService
-        implements SharedPreferences.OnSharedPreferenceChangeListener {
+public class LockBarService extends AccessibilityService {
 
     static final String TAG = "LockBar";
     static final String PREFS = "lockbar";
-    /** Distance from the bottom of the screen to the bottom of the pill. */
-    static final String KEY_Y_DP = "bottom_dp";
-    /** Just above the lock icon on a Pixel 10, in the empty band under the notifications. */
-    static final int DEFAULT_Y_DP = 300;
+    /** A touch shorter than this (and without a swipe) is a tap: expand / collapse. */
     private static final long LONG_PRESS_MS = 350;
+
+    // ---- Spacer notification: our own silent, ongoing notification. SystemUI lays the other
+    // lock-screen notifications out below its row, and the bar is pinned exactly over that row.
+    static final String SPACER_CHANNEL = "spacer";
+    private static final int SPACER_ID = 4711;
+    /** Resource entry name of the spacer's custom view (res/layout/spacer.xml), found by the scan. */
+    private static final String SPACER_VIEW_ID = "lockbar_spacer";
+    /** The pill takes the spacer row's height, within these limits. */
+    private static final int ROW_MIN_DP = 56;
+    private static final int ROW_MAX_DP = 96;
+    /** Notification rows have larger corners than the free-standing pill. */
+    private static final int ROW_RADIUS_DP = 28;
+    private static final int PILL_RADIUS_DP = 22;
+    /** After the lock screen appears, trust the row's last known place this long before falling back. */
+    private static final long SPACER_HINT_MS = 2000;
     /**
      * Swipe-down dismissal must be a deliberate flick: this far, this fast. A thumb landing on
      * the pill on its way to the fingerprint sensor right below it must not dismiss the bar.
@@ -145,6 +162,13 @@ public class LockBarService extends AccessibilityService
     /** Containers that count as one obstacle even though they have children. */
     private static final String[] ROW_IDS = {
             "expandableNotificationRow", "notification_row", "notificationShelf", "notification_shelf" };
+    /** Clock / date / weather ("smartspace") on the lock screen: the bar never goes above their bottom. */
+    private static final String[] CLOCK_IDS = {
+            "smartspace", "clock", "date", "weather", "keyguard_status", "keyguard_slice" };
+    /** Android 16+ "Widgets on lock screen" page (glanceable hub), swiped in from the right edge. */
+    private static final String[] HUB_IDS = { "communal_hub", "glanceable_hub" };
+    /** The screensaver's SystemUI overlay (status icons / complications drawn over a dream). */
+    private static final String[] DREAM_IDS = { "dream_overlay" };
     /** Whether window-content events are currently requested (only while the bar may show). */
     private boolean contentEvents;
     private boolean scanPending;
@@ -158,6 +182,36 @@ public class LockBarService extends AccessibilityService
     private boolean seenClean;
     /** ACTION_USER_PRESENT arrived; stay away until the keyguard state catches up. */
     private boolean unlocking;
+    /** Screensaver ("dream") running, from ACTION_DREAMING_STARTED / STOPPED. */
+    private boolean dreaming;
+    /** Scan result: the screensaver's overlay is on screen (covers a dream that began before we connected). */
+    private boolean dreamScan;
+    /** Scan result: the lock-screen widget page is showing. */
+    private boolean hubScan;
+    private String lastHubLog = "";
+
+    // ---- spacer notification state
+    private NotificationManager nm;
+    private boolean spacerPosted;
+    /** Posted through startForeground (colorized foreground-service notification = top section). */
+    private boolean spacerFgs;
+    private String spacerSig;
+    private String lastSpacerLog = "";
+    /** Scan result: our spacer notification's row on the lock screen (screen px), or null. */
+    private Rect spacerRow;
+    /** Notification rows above ours (0 = we are first, as intended). */
+    private int spacerRowsAbove;
+    /** Last place the row was seen, used for a moment after waking so the bar does not jump. */
+    private Rect spacerHint;
+    private long watchSince;
+    /** Scan result: bottom of the clock / date / smartspace block (screen px), 0 = unknown. */
+    private int clockBottom;
+    private String clockHow = "";
+    /** True while the pill is laid out over the spacer row (opaque, row-sized, row corners). */
+    private boolean overRow;
+    private int barHpx;
+    private View controls;
+    private String lastPlaceLog = "";
     /** Merged vertical bands [top, bottom, top, bottom...] (screen px) used by lock-screen content. */
     private int[] occ = new int[0];
     private boolean layoutValid;
@@ -170,7 +224,6 @@ public class LockBarService extends AccessibilityService
     private long lastYChange;
     private String parkedWhy;
     private String lastCoverLog = "";
-    private String lastAvoidLog = "";
     private String lastWinLog = "";
     private String lastIgnoredLog = "";
     private boolean warnedNoTree;
@@ -232,6 +285,9 @@ public class LockBarService extends AccessibilityService
     private int curAccent = NEUTRAL_ACCENT;
     private int curOnAccent = NEUTRAL_ON_ACCENT;
     private int curTint = NEUTRAL_TINT;
+    /** The tint the pill is animating towards; also the spacer notification's colour. */
+    private int tintTarget = NEUTRAL_TINT;
+    private boolean spacerWanted;
     private ValueAnimator colorAnim;
     private ValueAnimator shapeAnim;
 
@@ -289,7 +345,10 @@ public class LockBarService extends AccessibilityService
             boolean had = md != null;
             md = m;
             if (had != (m != null)) repick();
-            else if (this == current) render();
+            else if (this == current) {
+                render();
+                if (connected && spacerWanted) syncSpacer(true); // new title in the spacer's line
+            }
         }
 
         @Override public void onAudioInfoChanged(MediaController.PlaybackInfo info) {
@@ -327,14 +386,29 @@ public class LockBarService extends AccessibilityService
             String action = intent.getAction();
             Log.d(TAG, "screen event: " + action);
             if (!connected) return;
-            if (Intent.ACTION_USER_PRESENT.equals(action)) {
+            if (Intent.ACTION_DREAMING_STARTED.equals(action)) {
+                // Screensaver (e.g. the charging clock): the keyguard is still locked underneath,
+                // so without this the bar would sit on top of the dream. Also sent for AOD,
+                // where the bar is parked as "screen off" anyway: only a dream that starts
+                // while the phone is interactive is a screensaver.
+                dreaming = pm == null || pm.isInteractive();
+                refresh();
+            } else if (Intent.ACTION_DREAMING_STOPPED.equals(action)) {
+                dreaming = false;
+                dreamScan = false;
+                refresh();
+            } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
                 // Unlock: go now, even if isKeyguardLocked() still says true for a moment.
+                dreaming = false;
                 unlocking = true;
                 removeBar();
                 main.removeCallbacks(clearUnlocking);
                 main.postDelayed(clearUnlocking, 1500);
                 refresh();
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                // A wake-up ends any dream; never stay hidden because DREAMING_STOPPED got lost.
+                // (A screensaver starts from the awake state, without a SCREEN_ON after it.)
+                dreaming = false;
                 // Also retries after notification access was granted late, and
                 // resyncs in case a session callback was missed while dozing.
                 reloadSessions();
@@ -369,15 +443,22 @@ public class LockBarService extends AccessibilityService
         pm = getSystemService(PowerManager.class);
         dm = getSystemService(DisplayManager.class);
         msm = getSystemService(MediaSessionManager.class);
+        nm = getSystemService(NotificationManager.class);
         listener = new ComponentName(this, MediaListener.class);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        prefs.registerOnSharedPreferenceChangeListener(this);
         connected = true;
+        // A plain spacer left behind by a previous instance (crash / update) must not linger.
+        try { nm.cancel(SPACER_ID); } catch (RuntimeException ignored) { }
+        // No public API tells whether a dream is running right now; if one is, the scan
+        // notices its overlay (dreamScan) once the bar would show.
+        dreaming = false;
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_USER_PRESENT);
+        f.addAction(Intent.ACTION_DREAMING_STARTED);
+        f.addAction(Intent.ACTION_DREAMING_STOPPED);
         registerReceiver(screenReceiver, f, Context.RECEIVER_NOT_EXPORTED);
         if (dm != null) dm.registerDisplayListener(displayListener, main);
 
@@ -457,15 +538,16 @@ public class LockBarService extends AccessibilityService
         kgLeaving = false;
         seenClean = false;
         unlocking = false;
-        if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this);
+        dreaming = false;
+        dreamScan = false;
+        hubScan = false;
+        spacerRow = null;
+        spacerHint = null;
+        clockBottom = 0;
         watch(null);
         current = null;
         removeBar();
-    }
-
-    @Override
-    public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-        if (KEY_Y_DP.equals(key)) relayoutBar();
+        cancelSpacer("service stopped");
     }
 
     @Override
@@ -479,10 +561,13 @@ public class LockBarService extends AccessibilityService
         try {
             WindowManager.LayoutParams lp = (WindowManager.LayoutParams) bar.getLayoutParams();
             lp.width = barWidth();
+            lp.x = 0;
             wm.updateViewLayout(bar, lp);
         } catch (Exception e) {
             Log.w(TAG, "relayout failed: " + e);
         }
+        // Rotation / display change: the old row position means nothing now.
+        spacerHint = null;
         place(true);
     }
 
@@ -690,18 +775,27 @@ public class LockBarService extends AccessibilityService
             scanValid = false;
             kgLeaving = false;
             seenClean = false;
+            dreamScan = false;
+            hubScan = false;
             if (unlocking) { unlocking = false; main.removeCallbacks(clearUnlocking); }
         }
-        if (!locked) layoutValid = false;
+        if (!locked) { layoutValid = false; dreaming = false; spacerRow = null; }
         if (!locked && dismissedAt != 0) {
             // A swipe-down only dismisses the bar for this lock screen, not for good.
             dismissedAt = 0;
             EventLog.add(this, "back: unlocked (dismissal ends with the lock screen)");
         }
+        // The spacer notification lives exactly as long as the bar has something to show on a
+        // locked phone (also with the screen off, so the row is already there on wake). It is
+        // removed on unlock: in the shade of an unlocked phone it would just be clutter.
+        syncSpacer(locked && !unlocking && current != null && dismissedAt == 0);
         boolean watch = awake && locked && current != null && dismissedAt == 0;
+        if (watch && !contentEvents) watchSince = SystemClock.uptimeMillis();
         setContentEvents(watch);
         boolean covered = scanValid ? shadeScan : shadePane;
-        boolean show = watch && !covered && !kgLeaving && !unlocking;
+        boolean dream = dreaming || dreamScan;
+        boolean hub = scanValid && hubScan;
+        boolean show = watch && !covered && !kgLeaving && !unlocking && !dream && !hub;
         if (show) {
             if (bar == null) showBar();
             else if (bar.getVisibility() != View.VISIBLE) unpark();
@@ -716,7 +810,8 @@ public class LockBarService extends AccessibilityService
             } else if (current != null && dismissedAt == 0) {
                 // Screen off / AOD / shade open / keyguard covered: keep the window attached
                 // but invisible and untouchable, so coming back is instant.
-                park(!awake ? "screen off" : kgLeaving ? "keyguard covered" : "shade");
+                park(!awake ? "screen off" : dream ? "dream" : kgLeaving ? "keyguard covered"
+                        : hub && !covered ? "widgets" : "shade");
             } else if (!hiding) {
                 hideBar(current == null ? "no session" : "dismissed");
             }
@@ -736,6 +831,9 @@ public class LockBarService extends AccessibilityService
             // An invisible window would still swallow touches meant for the tiles under it.
             setTouchable(false);
             if (!"screen off".equals(why)) EventLog.add(this, "bar hidden (" + why + ")");
+        } else if ("dream".equals(why)) {
+            // Already hidden for another reason (the dream's window covered the keyguard first).
+            EventLog.add(this, "bar hidden (dream)");
         }
     }
 
@@ -769,6 +867,148 @@ public class LockBarService extends AccessibilityService
         } catch (Exception e) {
             Log.w(TAG, "touchable failed: " + e);
         }
+    }
+
+    // ---------------------------------------------------------------- spacer notification
+
+    /**
+     * Posts / updates / removes our "spacer" notification. An overlay cannot make SystemUI
+     * reflow its notifications, but SystemUI does lay out a row for every notification: ours
+     * reserves the bar's spot at the top of the lock-screen stack and the bar is drawn over it.
+     *
+     * Getting it to sort first: SystemUI orders the stack by section - heads-up, then
+     * colorized foreground-service notifications, then conversations, alerting, silent - and
+     * system_server's ranking likewise puts "important ongoing colorized" first. So the
+     * notification is posted through startForeground() with setColorized(true). If the
+     * system refuses the foreground start, it is posted as a plain ongoing notification
+     * (silent section, i.e. below alerting notifications); the bar still sits on its row.
+     * Never MediaStyle: that would bring back the big system media card.
+     */
+    private void syncSpacer(boolean want) {
+        spacerWanted = want;
+        if (nm == null) return;
+        if (!want) {
+            cancelSpacer("nothing to show / unlocked");
+            return;
+        }
+        boolean allowed;
+        try {
+            allowed = nm.areNotificationsEnabled();
+            NotificationChannel ch = allowed ? nm.getNotificationChannel(SPACER_CHANNEL) : null;
+            if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) allowed = false;
+        } catch (RuntimeException e) {
+            allowed = false;
+        }
+        if (!allowed) {
+            cancelSpacer("notifications turned off");
+            logSpacer("spacer: notifications not allowed - allow them in SlimMediaPlayer; "
+                    + "until then the bar stays under the date and notifications slide under it");
+            return;
+        }
+        Watch w = current;
+        String t = w == null ? null
+                : text(w.md, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+        String a = w == null ? null : text(w.md, MediaMetadata.METADATA_KEY_ARTIST,
+                MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
+        String line = t == null ? (w == null ? "" : appLabel(w)) : a == null || a.equals(t) ? t : t + "  \u00B7  " + a;
+        int color = tintTarget | 0xFF000000;
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        String sig = line + '\n' + color + '\n' + night;
+        if (spacerPosted && sig.equals(spacerSig)) return;
+
+        boolean first = !spacerPosted;
+        String problem = null;
+        try {
+            if (first) {
+                NotificationChannel ch = new NotificationChannel(SPACER_CHANNEL,
+                        "Lock screen placeholder", NotificationManager.IMPORTANCE_LOW);
+                ch.setDescription("Keeps room for the slim media bar at the top of the lock screen's "
+                        + "notifications. Only shown while the phone is locked and something is playing.");
+                ch.setShowBadge(false);
+                ch.setSound(null, null);
+                ch.enableVibration(false);
+                ch.enableLights(false);
+                ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                nm.createNotificationChannel(ch);
+                try {
+                    Notification n = buildSpacer(line, color, true, night);
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        startForeground(SPACER_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                    } else {
+                        startForeground(SPACER_ID, n);
+                    }
+                    spacerFgs = true;
+                } catch (RuntimeException e) {
+                    // Foreground start refused: plain notification instead (sorts lower).
+                    spacerFgs = false;
+                    problem = e.getClass().getSimpleName() + ": " + e.getMessage();
+                    nm.notify(SPACER_ID, buildSpacer(line, color, false, night));
+                }
+            } else {
+                // Same id: updates the row in place, keeps its foreground-service status.
+                nm.notify(SPACER_ID, buildSpacer(line, color, spacerFgs, night));
+            }
+        } catch (RuntimeException e) {
+            logSpacer("spacer: ERROR could not post: " + e);
+            return;
+        }
+        spacerPosted = true;
+        spacerSig = sig;
+        if (first) {
+            lastSpacerLog = "";
+            logSpacer(spacerFgs ? "spacer: posted (colorized foreground service: top of the stack)"
+                    : "spacer: posted (plain ongoing, silent section; foreground start refused: " + problem + ")");
+        }
+    }
+
+    private Notification buildSpacer(String line, int color, boolean colorized, boolean night) {
+        RemoteViews rv = new RemoteViews(getPackageName(), R.layout.spacer);
+        rv.setTextViewText(R.id.lockbar_spacer, line);
+        // Colorized: light text on our dark tint. Otherwise the row has the system's surface colour.
+        rv.setTextColor(R.id.lockbar_spacer, colorized || night ? 0xFFFFFFFF : 0xFF1C1C1E);
+        Notification.Builder b = new Notification.Builder(this, SPACER_CHANNEL)
+                .setSmallIcon(R.drawable.ic_play)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setLocalOnly(true)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setCategory(Notification.CATEGORY_TRANSPORT)
+                .setColor(color)
+                .setColorized(colorized)
+                .setStyle(new Notification.DecoratedCustomViewStyle())
+                .setCustomContentView(rv)
+                .setCustomBigContentView(rv)
+                // Show at once: foreground-service notifications are otherwise held back ~10 s.
+                .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        return b.build();
+    }
+
+    private void cancelSpacer(String why) {
+        if (!spacerPosted) return;
+        spacerPosted = false;
+        spacerSig = null;
+        spacerRow = null;
+        try {
+            if (spacerFgs) stopForeground(STOP_FOREGROUND_REMOVE);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "stopForeground failed: " + e);
+        }
+        spacerFgs = false;
+        try {
+            if (nm != null) nm.cancel(SPACER_ID);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "cancel failed: " + e);
+        }
+        lastSpacerLog = "";
+        logSpacer("spacer: removed (" + why + ")");
+    }
+
+    private void logSpacer(String line) {
+        if (line.equals(lastSpacerLog)) return;
+        lastSpacerLog = line;
+        EventLog.add(this, line);
     }
 
     // ---------------------------------------------------------------- SystemUI layout
@@ -817,7 +1057,10 @@ public class LockBarService extends AccessibilityService
         lastScanAt = SystemClock.uptimeMillis();
 
         boolean wasCovered = shadeScan, wasLeaving = kgLeaving, wasValid = scanValid;
+        boolean wasDream = dreamScan, wasHub = hubScan;
         int[] oldOcc = occ;
+        Rect oldRow = spacerRow;
+        int oldClock = clockBottom;
         try {
             scanSysui();
         } catch (RuntimeException e) {
@@ -827,11 +1070,16 @@ public class LockBarService extends AccessibilityService
         }
         // One more look after things settle; keep looking while hidden so the bar always comes back.
         if (again) main.postDelayed(settle, 450);
-        else if (shadeScan || kgLeaving) main.postDelayed(settle, 700);
+        else if (shadeScan || kgLeaving || dreamScan || hubScan) main.postDelayed(settle, 700);
+        // Spacer posted but its row not seen yet (lock screen still animating in): look again.
+        else if (spacerPosted && spacerRow == null && bar != null
+                && SystemClock.uptimeMillis() - watchSince < 5000) main.postDelayed(settle, 700);
 
         if (fromRefresh) return;
-        if (wasCovered != shadeScan || wasLeaving != kgLeaving || wasValid != scanValid) refresh();
-        if (!Arrays.equals(oldOcc, occ)) place(true);
+        if (wasCovered != shadeScan || wasLeaving != kgLeaving || wasValid != scanValid
+                || wasDream != dreamScan || wasHub != hubScan) refresh();
+        if (!Arrays.equals(oldOcc, occ) || oldClock != clockBottom
+                || (oldRow == null ? spacerRow != null : !oldRow.equals(spacerRow))) place(true);
     }
 
     private void scanSysui() {
@@ -845,6 +1093,7 @@ public class LockBarService extends AccessibilityService
         try { wins = getWindows(); } catch (RuntimeException ignored) { }
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
         boolean big = false;
+        boolean dreamWin = false;
         int appPct = 0;
         boolean winsKnown = wins != null && !wins.isEmpty();
         if (winsKnown) {
@@ -855,6 +1104,14 @@ public class LockBarService extends AccessibilityService
                     w.getBoundsInScreen(r);
                     long area = (long) Math.max(0, r.width()) * Math.max(0, r.height());
                     appPct = Math.max(appPct, (int) (area * 100 / Math.max(1L, (long) sw * sh)));
+                    // A screensaver is an application window; SystemUI draws its overlay
+                    // (status icons, complications) into one as well.
+                    if (!dreamWin && r.height() >= sh * 0.6f) {
+                        AccessibilityNodeInfo appRoot = null;
+                        try { appRoot = w.getRoot(); } catch (RuntimeException ignored) { }
+                        CharSequence appPkg = appRoot == null ? null : appRoot.getPackageName();
+                        if (appPkg != null && SYSUI.contentEquals(appPkg)) dreamWin = hasId(appRoot, DREAM_IDS, 30);
+                    }
                     continue;
                 }
                 if (type != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
@@ -894,6 +1151,7 @@ public class LockBarService extends AccessibilityService
 
         if (roots.isEmpty()) {
             scanValid = false;
+            dreamScan = dreamWin;
             if (!warnedNoTree) {
                 warnedNoTree = true;
                 EventLog.add(this, "scan: no SystemUI tree (turn the accessibility service off and on?)");
@@ -903,7 +1161,13 @@ public class LockBarService extends AccessibilityService
         warnedNoTree = false;
 
         int nodes = 0, tiles = 0, ignored = 0, keys = 0;
-        String qsId = null, bouncerId = null;
+        String qsId = null, bouncerId = null, hubId = null, dreamId = null;
+        Rect ownRow = null;
+        int idBottom = 0;
+        int clockMax = Math.round(sh * 0.62f);
+        List<int[]> rowSpans = new ArrayList<>();
+        List<int[]> leafSpans = new ArrayList<>();
+        final String me = getPackageName();
         StringBuilder tileLog = new StringBuilder(), ignoredLog = new StringBuilder();
         int tilesMaxY = Math.round(sh * TILES_MAX_Y);
         List<int[]> spans = new ArrayList<>();
@@ -938,6 +1202,19 @@ public class LockBarService extends AccessibilityService
                     bouncerId = id + " " + pct(r.top, sh) + "-" + pct(r.bottom, sh) + "%";
                 }
                 if (id.length() == 4 && id.startsWith("key") && Character.isDigit(id.charAt(3))) keys++;
+                // Lock-screen widget page: counts once it covers most of the screen.
+                if (hubId == null && matches(id, HUB_IDS) && r.height() >= sh / 3
+                        && Math.min(r.right, sw) - Math.max(r.left, 0) >= sw * 0.6f) {
+                    hubId = id + " " + pct(Math.max(r.left, 0), sw) + "-" + pct(Math.min(r.right, sw), sw) + "% wide";
+                }
+                if (dreamId == null && matches(id, DREAM_IDS) && r.width() >= sw / 2) dreamId = id;
+                // Clock / date / weather: remembered as the upper limit for the bar.
+                if (matches(id, CLOCK_IDS) && !matches(id, ROW_IDS) && r.height() >= minH
+                        && r.height() <= maxH && r.top >= 0 && r.bottom <= clockMax && r.width() > 0) {
+                    idBottom = Math.max(idBottom, r.bottom);
+                }
+                // Our own spacer view, reached without passing a known row id: climb to its row.
+                if (ownRow == null && spacerPosted && SPACER_VIEW_ID.equals(id)) ownRow = rowOf(n, sw);
                 row = matches(id, ROW_IDS);
                 tile = id.contains("qs_tile") || id.startsWith("tile_");
                 notTile = matches(id, NOT_TILE_IDS);
@@ -960,9 +1237,20 @@ public class LockBarService extends AccessibilityService
             // Drawn things (leaves) and whole notification rows are obstacles; big containers are not.
             if ((children == 0 || row) && r.height() >= minH && r.height() <= maxH
                     && r.width() > 0 && r.right > 0 && r.left < sw && r.bottom > 0 && r.top < sh) {
-                spans.add(new int[] { Math.max(0, r.top), Math.min(sh, r.bottom) });
+                int[] span = { Math.max(0, r.top), Math.min(sh, r.bottom) };
+                spans.add(span);
+                (row ? rowSpans : leafSpans).add(span);
             }
-            if (row) continue;
+            if (row) {
+                // Rows are not walked, except to recognise our own spacer notification
+                // (its view id / package; other notifications' content is never read).
+                if (ownRow == null && spacerPosted && r.height() >= minH && r.height() <= maxH) {
+                    int[] budget = { 40 };
+                    if (holdsSpacer(n, me, 0, budget)) ownRow = new Rect(r);
+                    nodes += 40 - budget[0];
+                }
+                continue;
+            }
             for (int i = 0; i < children; i++) {
                 AccessibilityNodeInfo c = null;
                 try { c = n.getChild(i); } catch (RuntimeException e) { }
@@ -989,7 +1277,16 @@ public class LockBarService extends AccessibilityService
                 : qsId != null ? "id=" + qsId + " tiles=" + tiles
                 : "tiles=" + tiles + " at " + tileLog;
         shadeScan = kind != null;
+        if (dreamId == null && dreamWin) dreamId = "dream overlay window";
+        dreamScan = dreamId != null;
+        hubScan = hubId != null;
         scanValid = true;
+        String hubLog = (hubId != null ? "widgets page on (" + hubId + ")" : "")
+                + (dreamId != null ? " dream overlay on (" + dreamId + ")" : "");
+        if (!hubLog.equals(lastHubLog)) {
+            lastHubLog = hubLog;
+            EventLog.add(this, "cover: " + (hubLog.isEmpty() ? "widgets page / dream overlay off" : hubLog.trim()));
+        }
         String cover = kind == null ? "off" : "on " + kind;
         if (!cover.equals(lastCoverLog)) {
             lastCoverLog = cover;
@@ -1004,11 +1301,91 @@ public class LockBarService extends AccessibilityService
         }
 
         // The lock-screen layout is only meaningful while nothing covers it.
-        if (!shadeScan && !kgLeaving) {
+        if (!shadeScan && !kgLeaving && !dreamScan && !hubScan) {
             occ = merge(spans);
             scanScreenH = sh;
             layoutValid = true;
+
+            // Our spacer row: must be a plausible, fully laid-out row.
+            if (ownRow != null && (ownRow.height() < dp(24) || ownRow.width() < sw / 2
+                    || ownRow.top < 0 || ownRow.bottom > sh)) ownRow = null;
+            int above = 0;
+            int firstRow = Integer.MAX_VALUE;
+            for (int[] rs : rowSpans) {
+                firstRow = Math.min(firstRow, rs[0]);
+                if (ownRow != null && rs[0] < ownRow.top - dp(2)) above++;
+            }
+            spacerRow = ownRow;
+            spacerRowsAbove = above;
+            if (ownRow != null) spacerHint = new Rect(ownRow);
+
+            // Bottom of the clock / date / smartspace block. By id when SystemUI names them,
+            // otherwise everything drawn above the first notification row (or, with no rows,
+            // in the upper part of the screen) that is not itself huge.
+            int limit = firstRow == Integer.MAX_VALUE ? clockMax : Math.min(firstRow, clockMax);
+            int layoutBottom = 0;
+            for (int[] ls : leafSpans) {
+                if (ls[0] < limit && ls[1] <= clockMax && ls[1] - ls[0] <= sh * 0.35f) {
+                    layoutBottom = Math.max(layoutBottom, ls[1]);
+                }
+            }
+            if (idBottom > 0) { clockBottom = idBottom; clockHow = "ids"; }
+            else if (layoutBottom > 0) { clockBottom = layoutBottom; clockHow = "layout"; }
+            else { clockBottom = 0; clockHow = ""; }
         }
+    }
+
+    /** Breadth-first look for any of these ids near the top of a window's tree. */
+    private static boolean hasId(AccessibilityNodeInfo root, String[] ids, int max) {
+        ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
+        q.add(root);
+        int seen = 0;
+        while (!q.isEmpty() && seen++ < max) {
+            AccessibilityNodeInfo n = q.poll();
+            String id = n.getViewIdResourceName();
+            if (id != null && matches(id, ids)) return true;
+            int count = n.getChildCount();
+            for (int i = 0; i < count; i++) {
+                AccessibilityNodeInfo c = null;
+                try { c = n.getChild(i); } catch (RuntimeException e) { }
+                if (c != null) q.add(c);
+            }
+        }
+        return false;
+    }
+
+    /** Depth-first look inside one notification row for our spacer view. Reads ids / package only. */
+    private boolean holdsSpacer(AccessibilityNodeInfo n, String me, int depth, int[] budget) {
+        if (n == null || budget[0] <= 0 || depth > 8) return false;
+        budget[0]--;
+        String id = n.getViewIdResourceName();
+        if (id != null && id.startsWith(me + ":") && id.endsWith("/" + SPACER_VIEW_ID)) return true;
+        // Views inflated from our RemoteViews report our package, even inside SystemUI's window.
+        CharSequence pkg = n.getPackageName();
+        if (pkg != null && me.contentEquals(pkg)) return true;
+        int count = n.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo c = null;
+            try { c = n.getChild(i); } catch (RuntimeException e) { }
+            if (holdsSpacer(c, me, depth + 1, budget)) return true;
+        }
+        return false;
+    }
+
+    /** The notification row around our spacer view: the largest ancestor that is still row-sized. */
+    private Rect rowOf(AccessibilityNodeInfo n, int sw) {
+        Rect best = new Rect();
+        n.getBoundsInScreen(best);
+        Rect r = new Rect();
+        AccessibilityNodeInfo p = n;
+        for (int i = 0; i < 10; i++) {
+            try { p = p.getParent(); } catch (RuntimeException e) { p = null; }
+            if (p == null) break;
+            p.getBoundsInScreen(r);
+            if (r.height() > dp(220) || r.width() > sw) break;
+            if (r.height() >= best.height() && r.width() >= best.width()) best.set(r);
+        }
+        return best;
     }
 
     private static int pct(int v, int of) {
@@ -1040,92 +1417,158 @@ public class LockBarService extends AccessibilityService
     }
 
     /**
-     * The only part of the lock screen the bar may use: below the clock / date / weather /
-     * notifications and above the lock icon / bottom shortcuts. [top, bottom] in screen px.
-     * Never above 28% of the screen (clock + date + weather live there on a Pixel), never
-     * below 63% (lock icon / fingerprint sensor sits at ~69%), whatever the scan says.
+     * Lowest point the bar / card may reach (screen px): clear of the lock icon, which is also
+     * the fingerprint sensor (build 104: a thumb heading for it landed on the bar). Never
+     * below 63% of the screen (the icon sits at ~69% on a Pixel), whatever the scan says.
      */
-    private int[] zone() {
+    private int limitBottom() {
         int sh = screenH();
-        int top = Math.round(sh * 0.28f);
-        // Keep well clear of the lock icon: it is also the fingerprint sensor, and a thumb
-        // heading for it used to land on the bar (build 104: accidental swipe-down dismiss).
         int bottom = Math.round(sh * 0.63f);
-        if (layoutValid && occ.length > 0 && scanScreenH > 0) {
+        if (layoutValid && scanScreenH > 0) {
             int split = Math.round(sh * 0.66f);
             for (int i = 0; i + 1 < occ.length; i += 2) {
-                int t = occ[i], b = occ[i + 1];
-                if (t < split) top = Math.max(top, b);   // clock, date, notifications
-                else bottom = Math.min(bottom, t - dp(24)); // lock icon / sensor, shortcuts
+                if (occ[i] >= split) { bottom = Math.min(bottom, occ[i] - dp(24)); break; }
             }
         }
-        int gap = dp(8);
-        return new int[] { top + gap, Math.max(top + gap, bottom - gap) };
+        return bottom - dp(8);
     }
 
     /**
-     * Where a box of this height can sit inside the zone, as close as possible to the wanted
-     * position. Both values are the box's bottom edge measured up from the screen bottom.
-     * Returns -1 if the zone is too small for it.
+     * The fixed place of the collapsed pill: {top, height, left, width, overRow} in screen px
+     * (width 0 = default width, centred).
+     *  1. "spacer row": exactly over our own spacer notification, which SystemUI keeps in the
+     *     notification stack, so every other notification is laid out below the bar.
+     *  2. "fixed under date": the spacer is not there (notifications denied / hidden on the
+     *     lock screen / row not found): directly under the clock / date / smartspace block.
+     *     Notifications may then slide under the bar. Never over the clock or date.
      */
-    private int fit(int height, int wantBottom) {
+    private int[] target() {
         int sh = screenH();
-        int[] z = zone();
-        if (z[1] - z[0] < height) return -1;
-        int wantTop = sh - wantBottom - height;
-        int t = Math.max(z[0], Math.min(wantTop, z[1] - height));
-        return sh - t - height;
-    }
-
-    /** The user's chosen position (slider / drag), as the pill's bottom above the screen bottom. */
-    private int wantedBottom() {
-        return dp(prefs.getInt(KEY_Y_DP, DEFAULT_Y_DP)) + bottomInset;
-    }
-
-    /** Bottom of the collapsed pill: the user's position, nudged into the nearest free band. */
-    private int collapsedBottom() {
-        int want = wantedBottom();
-        int b = fit(dp(BAR_HEIGHT_DP), want);
-        String note = !layoutValid ? "" : b < 0 ? "no room between notifications and lock icon"
-                : b == want ? "" : pxToDp(want) + "dp -> " + pxToDp(b) + "dp";
-        if (!note.equals(lastAvoidLog)) {
-            lastAvoidLog = note;
-            if (note.isEmpty()) EventLog.add(this, "avoid: at chosen position");
-            else EventLog.add(this, "avoid: " + note + " busy%=" + busy());
+        Rect row = layoutValid ? spacerRow : null;
+        boolean hint = false;
+        if (row == null && spacerPosted && spacerHint != null
+                && SystemClock.uptimeMillis() - watchSince < SPACER_HINT_MS) {
+            // Just woke up: the row is not laid out / scanned yet. It was here last time.
+            row = spacerHint;
+            hint = true;
         }
-        if (b < 0) b = screenH() - zone()[1]; // lots of notifications: just above the lock icon
-        return b;
-    }
-
-    /** Occupied bands as percentages of the screen height, e.g. "0-5 8-14 27-33". */
-    private String busy() {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i + 1 < occ.length && scanScreenH > 0; i += 2) {
-            if (sb.length() > 0) sb.append(' ');
-            sb.append(occ[i] * 100 / scanScreenH).append('-').append(occ[i + 1] * 100 / scanScreenH);
+        int top, h, left = 0, width = 0;
+        String how;
+        if (row != null) {
+            top = row.top;
+            h = Math.max(dp(ROW_MIN_DP), Math.min(dp(ROW_MAX_DP), row.height()));
+            left = row.left;
+            width = row.width();
+            how = "spacer row at " + pct(top, sh) + "% (" + pxToDp(row.height()) + "dp tall, "
+                    + (hint ? "last known place" : spacerRowsAbove == 0 ? "first in the stack"
+                    : spacerRowsAbove + " notification(s) above it") + ")";
+        } else {
+            h = dp(BAR_HEIGHT_DP);
+            String why = !spacerPosted ? "no spacer notification" : "spacer row not found";
+            if (layoutValid && clockBottom > 0) {
+                top = clockBottom + dp(12);
+                how = "fixed under date at " + pct(top, sh) + "% (by " + clockHow + "; " + why + ")";
+            } else {
+                // Layout unknown: below where clock + date + weather end on a Pixel.
+                top = Math.round(sh * 0.28f);
+                how = "fixed under date at 28% (default, layout unknown; " + why + ")";
+            }
         }
-        return sb.toString();
+        int lim = limitBottom();
+        if (top + h > lim) top = Math.max(0, lim - h);
+        if (!how.equals(lastPlaceLog)) {
+            lastPlaceLog = how;
+            EventLog.add(this, "place: " + how);
+        }
+        return new int[] { top, h, left, width, row != null ? 1 : 0 };
     }
 
     private int pxToDp(int px) {
         return Math.round(px / getResources().getDisplayMetrics().density);
     }
 
-    /** Moves the window to where the pill / card should be for the current layout and state. */
+    /**
+     * Makes the pill match its place: over the spacer row it takes the row's height, width and
+     * corner radius and becomes opaque (so nothing of the row shows through); free-standing it
+     * is the usual translucent 60 dp pill.
+     */
+    private void applyShape(int[] t) {
+        if (bar == null || pill == null) return;
+        boolean over = t[4] == 1;
+        int h = t[1];
+        if (h != barHpx || over != overRow) {
+            barHpx = h;
+            overRow = over;
+            if (heightAnim != null) { heightAnim.cancel(); heightAnim = null; }
+            FrameLayout.LayoutParams plp = (FrameLayout.LayoutParams) pill.getLayoutParams();
+            plp.height = h + (expanded ? dp(EXTRA_DP) : 0);
+            pill.setLayoutParams(plp);
+            if (controls != null) {
+                FrameLayout.LayoutParams clp = (FrameLayout.LayoutParams) controls.getLayoutParams();
+                clp.height = h;
+                controls.setLayoutParams(clp);
+            }
+            if (extra != null) {
+                FrameLayout.LayoutParams elp = (FrameLayout.LayoutParams) extra.getLayoutParams();
+                elp.topMargin = h;
+                extra.setLayoutParams(elp);
+            }
+            if (pillBg != null) {
+                pillBg.setCornerRadius(dp(over ? ROW_RADIUS_DP : PILL_RADIUS_DP));
+                pillBg.setColor(over ? curTint | 0xFF000000 : curTint);
+            }
+        }
+        try {
+            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) bar.getLayoutParams();
+            int w = barWidthFor(t);
+            int x = barXFor(t);
+            if (lp.width != w || lp.x != x) {
+                lp.width = w;
+                lp.x = x;
+                wm.updateViewLayout(bar, lp);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "resize failed: " + e);
+        }
+    }
+
+    private int screenW() {
+        try { return wm.getCurrentWindowMetrics().getBounds().width(); }
+        catch (RuntimeException e) { return getResources().getDisplayMetrics().widthPixels; }
+    }
+
+    private int barWidthFor(int[] t) {
+        return t[4] == 1 && t[3] >= dp(200) ? t[3] : barWidth();
+    }
+
+    /** Horizontal offset from the centre of the screen (the window is centred by gravity). */
+    private int barXFor(int[] t) {
+        return t[4] == 1 && t[3] >= dp(200) ? t[2] + t[3] / 2 - screenW() / 2 : 0;
+    }
+
+    /** Whether the expanded card (it grows downward from the pill's fixed top) stays clear of the lock icon. */
+    private boolean cardFits(int[] t) {
+        return t[0] + t[1] + dp(EXTRA_DP) <= limitBottom();
+    }
+
+    /** Moves / resizes the window to where the pill / card belongs for the current layout and state. */
     private void place(boolean animate) {
         if (bar == null || touching) return;
         measureInset();
-        int b = collapsedBottom();
+        int[] t = target();
+        applyShape(t);
+        int h = t[1];
         if (expanded) {
-            // Wanting the same bottom edge = grow upward; otherwise the card slides down / away.
-            int cb = fit(dp(BAR_HEIGHT_DP) + dp(EXTRA_DP), b);
-            if (cb < 0) {
+            // The card keeps the pill's top and grows downward, over the notifications below
+            // the spacer row (an app cannot make SystemUI expand its row on the lock screen).
+            if (!cardFits(t)) {
                 EventLog.add(this, "no room for the card");
                 setExpanded(false, animate); // places again, collapsed
                 return;
             }
-            b = cb;
+            h += dp(EXTRA_DP);
         }
+        int b = screenH() - t[0] - h;
         moveTo(Math.max(0, b - bottomInset - dp(PAD_V_DP)), animate);
     }
 
@@ -1185,12 +1628,11 @@ public class LockBarService extends AccessibilityService
         return Math.max(dp(200), screen - 2 * dp(MARGIN_DP));
     }
 
-    private int barY() {
-        // Bottom-anchored: the window ends PAD_V_DP below the visible pill.
-        return Math.max(0, collapsedBottom() - bottomInset - dp(PAD_V_DP));
-    }
-
     private void showBar() {
+        // Decide the place first, so the views are built at their final size.
+        int[] t = target();
+        barHpx = t[1];
+        overRow = t[4] == 1;
         FrameLayout root = new FrameLayout(this);
         root.setPadding(0, dp(PAD_V_DP), 0, dp(PAD_V_DP));
         root.setClipChildren(false);
@@ -1200,20 +1642,20 @@ public class LockBarService extends AccessibilityService
         // No real blur: an overlay view has no public shape-aware background-blur API.
         FrameLayout p = new FrameLayout(this);
         pillBg = new GradientDrawable();
-        pillBg.setCornerRadius(dp(22));
-        pillBg.setColor(curTint);
+        pillBg.setCornerRadius(dp(overRow ? ROW_RADIUS_DP : PILL_RADIUS_DP));
+        pillBg.setColor(overRow ? curTint | 0xFF000000 : curTint);
         pillBg.setStroke(dp(1), 0x30FFFFFF);
         p.setBackground(pillBg);
         p.setClipToOutline(true);
         root.addView(p, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(BAR_HEIGHT_DP)));
+                FrameLayout.LayoutParams.MATCH_PARENT, barHpx));
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(10), 0, dp(8), 0);
         p.addView(row, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(BAR_HEIGHT_DP), Gravity.TOP));
+                FrameLayout.LayoutParams.MATCH_PARENT, barHpx, Gravity.TOP));
 
         art = new ImageView(this);
         art.setScaleType(ImageView.ScaleType.FIT_XY);
@@ -1306,14 +1748,16 @@ public class LockBarService extends AccessibilityService
                 FrameLayout.LayoutParams.MATCH_PARENT, dp(3), Gravity.BOTTOM));
 
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                barWidth(),
+                barWidthFor(t),
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        lp.y = barY();
+        lp.x = barXFor(t);
+        // Bottom-anchored: the window ends PAD_V_DP below the visible pill.
+        lp.y = Math.max(0, screenH() - t[0] - t[1] - bottomInset - dp(PAD_V_DP));
         lp.setTitle("LockBar");
 
         // Fresh views: forget what the previous bar instance was showing.
@@ -1334,6 +1778,7 @@ public class LockBarService extends AccessibilityService
         bar = root;
         parkedWhy = null;
         pill = p;
+        controls = row;
         texts = col;
         View.OnTouchListener drag = dragListener();
         art.setOnTouchListener(drag);
@@ -1390,6 +1835,7 @@ public class LockBarService extends AccessibilityService
         bar = null;
         pill = null;
         pillBg = null;
+        controls = null;
         art = null;
         texts = null;
         title = null;
@@ -1418,97 +1864,62 @@ public class LockBarService extends AccessibilityService
     }
 
     /**
-     * Long-press the artwork or the text, then drag to move the bar up/down.
-     * The new position is saved and also shown on the slider in the app.
+     * Touches on the artwork / text: tap = expand or collapse, horizontal swipe = other app,
+     * swipe up = expand, swipe down = collapse, quick flick down on the pill = dismiss.
+     * The bar's position is fixed (see target()); it can no longer be dragged.
      */
     private View.OnTouchListener dragListener() {
         return new View.OnTouchListener() {
             float downRawY;
             float downRawX;
-            int downY;
-            boolean dragging;
             boolean swiped;
-            final Runnable arm = () -> {
-                if (bar == null || pill == null) return;
-                dragging = true;
-                pill.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                pill.animate().scaleX(1.03f).scaleY(1.03f).setDuration(120).start();
-            };
 
             @Override public boolean onTouch(View v, MotionEvent e) {
                 if (bar == null) return false;
-                WindowManager.LayoutParams lp = (WindowManager.LayoutParams) bar.getLayoutParams();
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         touching = true;
                         if (yAnim != null) { yAnim.cancel(); yAnim = null; }
                         downRawY = e.getRawY();
                         downRawX = e.getRawX();
-                        downY = lp.y;
-                        dragging = false;
                         swiped = false;
-                        main.postDelayed(arm, LONG_PRESS_MS);
                         return true;
-                    case MotionEvent.ACTION_MOVE:
-                        if (!dragging) {
-                            float dx = e.getRawX() - downRawX;
-                            float dy = e.getRawY() - downRawY;
-                            // Moved before the long-press fired: not a drag.
-                            if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) main.removeCallbacks(arm);
-                            // Horizontal swipe: switch to the next/previous app.
-                            if (!swiped && Math.abs(dx) > dp(40) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
-                                swiped = true;
-                                switchSession(dx < 0 ? 1 : -1);
-                            }
-                            // Vertical swipe: up expands; down collapses, or dismisses when collapsed.
-                            if (!swiped && Math.abs(dy) > dp(36) && Math.abs(dy) > Math.abs(dx) * 1.5f) {
-                                if (dy < 0) {
-                                    swiped = true;
-                                    if (!expanded) setExpanded(true, true);
-                                } else if (expanded) {
-                                    swiped = true;
-                                    setExpanded(false, true);
-                                } else if (dy > dp(DISMISS_DP) && dy > Math.abs(dx) * 2f) {
-                                    // Collapsed + down = dismiss, but only for a quick, long flick.
-                                    swiped = true;
-                                    long ms = e.getEventTime() - e.getDownTime();
-                                    String how = "swipe dy=" + pxToDp(Math.round(dy)) + "dp " + ms + "ms from y="
-                                            + Math.round(downRawY * 100 / screenH()) + "%";
-                                    if (ms <= DISMISS_MS) dismiss(how);
-                                    else EventLog.add(LockBarService.this, "swipe down ignored (too slow): " + how);
-                                }
-                            }
-                            return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        float dx = e.getRawX() - downRawX;
+                        float dy = e.getRawY() - downRawY;
+                        // Horizontal swipe: switch to the next/previous app.
+                        if (!swiped && Math.abs(dx) > dp(40) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                            swiped = true;
+                            switchSession(dx < 0 ? 1 : -1);
                         }
-                        // Gravity is BOTTOM, so moving the finger up increases y.
-                        // Clamped to the allowed zone: can't go over the clock/date or below the lock icon.
-                        int sh = screenH();
-                        int[] z = zone();
-                        int pillH = pill != null && pill.getHeight() > 0 ? pill.getHeight() : dp(BAR_HEIGHT_DP);
-                        int yMin = sh - z[1] - bottomInset - dp(PAD_V_DP);
-                        int yMax = Math.max(yMin, sh - z[0] - pillH - bottomInset - dp(PAD_V_DP));
-                        lp.y = Math.max(Math.max(0, yMin), Math.min(yMax,
-                                downY - Math.round(e.getRawY() - downRawY)));
-                        lastYChange = SystemClock.uptimeMillis();
-                        try { wm.updateViewLayout(bar, lp); } catch (Exception ignored) { }
+                        // Vertical swipe: up expands; down collapses, or dismisses when collapsed.
+                        if (!swiped && Math.abs(dy) > dp(36) && Math.abs(dy) > Math.abs(dx) * 1.5f) {
+                            if (dy < 0) {
+                                swiped = true;
+                                if (!expanded) setExpanded(true, true);
+                            } else if (expanded) {
+                                swiped = true;
+                                setExpanded(false, true);
+                            } else if (dy > dp(DISMISS_DP) && dy > Math.abs(dx) * 2f) {
+                                // Collapsed + down = dismiss, but only for a quick, long flick.
+                                swiped = true;
+                                long ms = e.getEventTime() - e.getDownTime();
+                                String how = "swipe dy=" + pxToDp(Math.round(dy)) + "dp " + ms + "ms from y="
+                                        + Math.round(downRawY * 100 / screenH()) + "%";
+                                if (ms <= DISMISS_MS) dismiss(how);
+                                else EventLog.add(LockBarService.this, "swipe down ignored (too slow): " + how);
+                            }
+                        }
                         return true;
+                    }
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        main.removeCallbacks(arm);
                         touching = false;
-                        if (!dragging && !swiped && e.getActionMasked() == MotionEvent.ACTION_UP
+                        if (!swiped && e.getActionMasked() == MotionEvent.ACTION_UP
                                 && e.getEventTime() - e.getDownTime() < LONG_PRESS_MS) {
                             setExpanded(!expanded, true); // plain tap
                         }
-                        if (dragging) {
-                            dragging = false;
-                            if (pill != null) pill.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
-                            int bottomDp = Math.round((lp.y + dp(PAD_V_DP))
-                                    / getResources().getDisplayMetrics().density);
-                            prefs.edit().putInt(KEY_Y_DP, bottomDp).apply();
-                            EventLog.add(LockBarService.this, "moved bar to " + bottomDp + " dp from bottom");
-                        }
-                        // Settle into the nearest free band (also when the position did not change).
+                        // Catch up with any layout change that arrived during the touch.
                         place(true);
                         return true;
                     default:
@@ -1572,7 +1983,7 @@ public class LockBarService extends AccessibilityService
         extra.setAlpha(0f);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, dp(EXTRA_DP), Gravity.TOP);
-        lp.topMargin = dp(BAR_HEIGHT_DP);
+        lp.topMargin = barHpx > 0 ? barHpx : dp(BAR_HEIGHT_DP);
         p.addView(extra, lp);
 
         // Seek row: elapsed | bar | remaining
@@ -1654,13 +2065,13 @@ public class LockBarService extends AccessibilityService
     }
 
     /**
-     * Tap (or swipe up) grows the pill into a card. It grows upward when there is room above,
-     * otherwise downward / into the nearest free band (see place), and refuses when the
-     * lock-screen layout is known and the card fits nowhere.
+     * Tap (or swipe up) grows the pill into a card. The pill's top stays where it is and the
+     * card grows downward, over whatever notifications sit below it (see place); it refuses
+     * when that would reach the lock icon.
      */
     private void setExpanded(boolean e, boolean animate) {
         if (pill == null || extra == null || e == expanded) return;
-        if (e && fit(dp(BAR_HEIGHT_DP) + dp(EXTRA_DP), collapsedBottom()) < 0) {
+        if (e && !cardFits(target())) {
             EventLog.add(this, "no room for the card");
             pill.performHapticFeedback(HapticFeedbackConstants.REJECT);
             return;
@@ -1671,7 +2082,8 @@ public class LockBarService extends AccessibilityService
         final View p = pill;
         final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) p.getLayoutParams();
         int from = lp.height;
-        int to = dp(BAR_HEIGHT_DP) + (e ? dp(EXTRA_DP) : 0);
+        int base = barHpx > 0 ? barHpx : dp(BAR_HEIGHT_DP);
+        int to = base + (e ? dp(EXTRA_DP) : 0);
         if (heightAnim != null) heightAnim.cancel();
         panel.animate().cancel();
         if (e) {
@@ -1774,6 +2186,8 @@ public class LockBarService extends AccessibilityService
         EventLog.add(this, "dismissed (returns when something new plays) " + how);
         if (pill != null) pill.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
         hideBar("dismissed");
+        // Its spot goes too: the notifications move back up.
+        syncSpacer(false);
     }
 
     /** Three little bars that dance while audio plays (not audio-reactive: that needs mic permission). */
@@ -2099,6 +2513,10 @@ public class LockBarService extends AccessibilityService
 
     private void setColors(final int accent, final int onAccent, final int tint, boolean animate) {
         if (colorAnim != null) { colorAnim.cancel(); colorAnim = null; }
+        if (tintTarget != tint) {
+            tintTarget = tint;
+            if (connected && spacerWanted) syncSpacer(true);
+        }
         if (!animate) {
             applyColors(accent, onAccent, tint);
             return;
@@ -2123,7 +2541,7 @@ public class LockBarService extends AccessibilityService
         if (playBg != null) playBg.setColor(accent);
         if (playPause != null) playPause.setImageTintList(ColorStateList.valueOf(onAccent));
         if (progress != null) progress.setColor(accent);
-        if (pillBg != null) pillBg.setColor(tint);
+        if (pillBg != null) pillBg.setColor(overRow ? tint | 0xFF000000 : tint);
         if (eq != null) eq.setColor(accent);
         ColorStateList acc = ColorStateList.valueOf(accent);
         for (SeekBar sb : new SeekBar[] { seek, volume }) {

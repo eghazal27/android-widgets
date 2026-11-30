@@ -6,6 +6,12 @@
     <!-- In-app updates from the GitHub release. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- The "spacer" notification that keeps the bar's spot at the top of the lock-screen
+         notifications (runtime permission on Android 13+, asked from the Setup card). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Posted as a colorized foreground-service notification so it sorts first in the stack. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:label="@string/app_name"
@@ -37,7 +43,11 @@
             android:name=".LockBarService"
             android:exported="true"
             android:label="@string/app_name"
+            android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Lock-screen media bar: placeholder notification that reserves its spot above other notifications" />
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
