@@ -1,0 +1,35 @@
+18:35:26  sessions: com.elias.lockbar PAUSED LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+18:35:20  rect: pill [151,1808][929,1955] of 1080x2400
+18:35:19  bar back
+18:35:19  sysui: "Lock screen SmokeNotif The 6:35 Mon, Nov 30 T-Mobile Wifi signal full. 100% Device locked"
+18:35:19  sysui: "Notification shade."
+18:35:19  win: app=false keyguardWin=true leaving=false
+18:35:16  scan: no SystemUI tree (turn the accessibility service off and on?)
+18:35:16  win: app=true keyguardWin=false leaving=true (app window covers 100% of screen)
+18:35:16  sysui: "Lock screen"
+18:35:13  bar hidden (dream)
+18:35:12  bar shown over lock screen
+18:35:12  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+18:35:12  shade: off nodes=15
+18:35:12  ids+: keyguard_bottom_area,device_entry_icon_fg,expandableNotificationRow,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+18:35:12  ids+: legacy_window_root,notification_panel,device_entry_icon_view,notification_stack_scroller,lockscreen_clock_view,date,keyguard_carrier_text,system_icons
+18:35:12  win: app=false keyguardWin=true leaving=false
+18:34:29  service connected
+18:34:29  using: com.elias.lockbar
+18:34:29  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+18:34:28  bar hidden
+18:34:14  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+18:34:12  rect: pill [151,1808][929,1955] of 1080x2400
+18:34:11  bar shown over lock screen
+18:34:10  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+18:34:10  shade: off nodes=13
+18:34:10  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+18:34:10  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+18:34:10  win: app=false keyguardWin=true leaving=false
+18:34:08  sysui: "Lock screen 06
+34 T-Mobile Wifi signal full. 100%"
+18:34:03  using: com.elias.lockbar
+18:34:03  sessions: com.google.android.googlequicksearchbox NONE LOCAL; com.elias.lockbar PLAYING LOCAL; 
+18:33:59  service connected
+18:33:59  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
