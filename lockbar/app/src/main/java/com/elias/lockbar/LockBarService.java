@@ -70,8 +70,11 @@ public class LockBarService extends AccessibilityService
 
     static final String TAG = "LockBar";
     static final String PREFS = "lockbar";
-    static final String KEY_Y_DP = "y_dp";
-    static final int DEFAULT_Y_DP = 240;
+    /** Distance from the bottom of the screen to the bottom of the pill. */
+    static final String KEY_Y_DP = "bottom_dp";
+    /** Just above the lock icon on a Pixel 10, in the empty band under the notifications. */
+    static final int DEFAULT_Y_DP = 300;
+    private static final long LONG_PRESS_MS = 350;
 
     private static final int BAR_HEIGHT_DP = 60;
     private static final int MARGIN_DP = 16;
@@ -95,6 +98,9 @@ public class LockBarService extends AccessibilityService
     private SharedPreferences prefs;
 
     private boolean connected;
+    /** True while SystemUI reports the notification shade / quick settings as open. */
+    private boolean shadeOpen;
+    private String lastSysui = "";
     private boolean listening;
     private boolean warnedNoAccess;
     private int lastDisplayState = Display.STATE_UNKNOWN;
@@ -250,11 +256,37 @@ public class LockBarService extends AccessibilityService
     public void onAccessibilityEvent(AccessibilityEvent event) {
         // Catches lock/unlock transitions that don't turn the screen on/off.
         if (!connected) return;
+        trackShade(event);
         if (!listening) reloadSessions();
         else refresh();
     }
 
     @Override public void onInterrupt() { }
+
+    /**
+     * SystemUI announces pane titles when the shade or quick settings open/close
+     * (e.g. "Notification shade.", "Quick settings.", "Lock screen."). Exact wording
+     * varies by build, so every distinct SystemUI title is logged to tune this.
+     */
+    private void trackShade(AccessibilityEvent e) {
+        if (e == null || e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        CharSequence pkg = e.getPackageName();
+        if (pkg == null || !"com.android.systemui".contentEquals(pkg)) return;
+        StringBuilder sb = new StringBuilder();
+        for (CharSequence t : e.getText()) if (t != null) sb.append(t).append(' ');
+        if (e.getContentDescription() != null) sb.append(e.getContentDescription());
+        String text = sb.toString().trim();
+        if (!text.equals(lastSysui)) {
+            lastSysui = text;
+            EventLog.add(this, "sysui: \"" + text + "\"");
+        }
+        String low = text.toLowerCase(java.util.Locale.ROOT);
+        if (low.contains("shade") || low.contains("quick settings") || low.contains("notification")) {
+            shadeOpen = true;
+        } else if (low.contains("lock screen") || low.contains("lockscreen") || low.contains("keyguard")) {
+            shadeOpen = false;
+        }
+    }
 
     @Override
     public boolean onUnbind(Intent intent) {
@@ -375,10 +407,10 @@ public class LockBarService extends AccessibilityService
             summary.append(w.pkg).append(' ').append(stateName(w.st()))
                     .append(' ').append(w.type).append("; ");
             int score = score(w);
-            if (score > bestScore) { best = w; bestScore = score; }
+            if (score >= 0 && score > bestScore) { best = w; bestScore = score; }
             if (same == null && current != null && sameSession(w, current)) same = w;
         }
-        if (same != null && score(same) == bestScore) best = same;
+        if (same != null && bestScore >= 0 && score(same) == bestScore) best = same;
 
         String sum = summary.length() == 0 ? "none" : summary.toString();
         if (!sum.equals(lastSummary)) {
@@ -386,6 +418,7 @@ public class LockBarService extends AccessibilityService
             EventLog.add(this, "sessions: " + sum);
         }
         boolean switched = best != null && (current == null || !sameSession(best, current));
+        if (best == null && current != null) EventLog.add(this, "nothing worth showing");
         current = best;
         if (switched) EventLog.add(this, "using: " + best.pkg);
         refresh();
@@ -404,10 +437,18 @@ public class LockBarService extends AccessibilityService
             case PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM:
                 return 3;
             case PlaybackState.STATE_PAUSED:
-                return w.md != null ? 2 : 1;
+                return hasTitle(w) ? 2 : -1;
             default:
-                return w.md != null ? 1 : 0;
+                return hasTitle(w) ? 1 : -1;
         }
+    }
+
+    /** Idle sessions with no title (e.g. a closed music app) are hidden, not shown as an app id. */
+    private static boolean hasTitle(Watch w) {
+        if (w.md == null) return false;
+        CharSequence t = w.md.getText(MediaMetadata.METADATA_KEY_TITLE);
+        if (t == null) t = w.md.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+        return t != null && t.toString().trim().length() > 0;
     }
 
     private static boolean sameSession(Watch a, Watch b) {
@@ -455,14 +496,30 @@ public class LockBarService extends AccessibilityService
     private void refresh() {
         if (!connected || km == null) return;
         boolean awake = pm == null || pm.isInteractive();
-        boolean show = awake && current != null && km.isKeyguardLocked();
+        boolean locked = km.isKeyguardLocked();
+        if (!awake || !locked) shadeOpen = false;
+        boolean show = awake && locked && current != null && !shadeOpen;
         if (show) {
             if (bar == null) showBar();
-            else if (hiding) reveal();
+            else if (bar.getVisibility() != View.VISIBLE) {
+                // Waking up: the window stayed attached while dozing, so it is instant.
+                bar.setVisibility(View.VISIBLE);
+                hiding = false;
+                if (pill != null) { pill.animate().cancel(); pill.setAlpha(1f); pill.setTranslationY(0f);
+                    pill.setScaleX(1f); pill.setScaleY(1f); }
+            } else if (hiding) reveal();
         } else if (bar != null) {
-            // Screen off / AOD: drop the window at once, nothing to animate for.
-            if (!awake) removeBar();
-            else if (!hiding) hideBar();
+            if (!awake && locked && current != null) {
+                // Screen off / AOD: keep the window attached but invisible, so waking is instant.
+                main.removeCallbacks(tick);
+                if (pill != null) pill.animate().cancel();
+                bar.setVisibility(View.INVISIBLE);
+            } else if (!locked) {
+                // Unlocked: get out of the way immediately.
+                removeBar();
+            } else if (!hiding) {
+                hideBar();
+            }
         }
         render();
     }
@@ -478,7 +535,7 @@ public class LockBarService extends AccessibilityService
     }
 
     private int barY() {
-        // KEY_Y_DP is where the visible pill starts; the window starts PAD_V_DP above it.
+        // Bottom-anchored: KEY_Y_DP is where the visible pill ends; the window ends PAD_V_DP below it.
         return Math.max(0, dp(prefs.getInt(KEY_Y_DP, DEFAULT_Y_DP)) - dp(PAD_V_DP));
     }
 
@@ -580,7 +637,7 @@ public class LockBarService extends AccessibilityService
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         lp.y = barY();
         lp.setTitle("LockBar");
 
@@ -602,10 +659,13 @@ public class LockBarService extends AccessibilityService
         bar = root;
         pill = p;
         texts = col;
+        View.OnTouchListener drag = dragListener();
+        art.setOnTouchListener(drag);
+        col.setOnTouchListener(drag);
         EventLog.add(this, "bar shown over lock screen");
 
         p.setAlpha(0f);
-        p.setTranslationY(-dp(10));
+        p.setTranslationY(dp(10));
         p.setScaleX(0.96f);
         p.setScaleY(0.96f);
         reveal();
@@ -663,6 +723,61 @@ public class LockBarService extends AccessibilityService
         progress = null;
         artSource = null;
         hiding = false;
+    }
+
+    /**
+     * Long-press the artwork or the text, then drag to move the bar up/down.
+     * The new position is saved and also shown on the slider in the app.
+     */
+    private View.OnTouchListener dragListener() {
+        return new View.OnTouchListener() {
+            float downRawY;
+            int downY;
+            boolean dragging;
+            final Runnable arm = () -> {
+                if (bar == null || pill == null) return;
+                dragging = true;
+                pill.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                pill.animate().scaleX(1.03f).scaleY(1.03f).setDuration(120).start();
+            };
+
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (bar == null) return false;
+                WindowManager.LayoutParams lp = (WindowManager.LayoutParams) bar.getLayoutParams();
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downRawY = e.getRawY();
+                        downY = lp.y;
+                        dragging = false;
+                        main.postDelayed(arm, LONG_PRESS_MS);
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (!dragging) {
+                            // Moved before the long-press fired: not a drag.
+                            if (Math.abs(e.getRawY() - downRawY) > dp(8)) main.removeCallbacks(arm);
+                            return true;
+                        }
+                        // Gravity is BOTTOM, so moving the finger up increases y.
+                        lp.y = Math.max(0, downY - Math.round(e.getRawY() - downRawY));
+                        try { wm.updateViewLayout(bar, lp); } catch (Exception ignored) { }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        main.removeCallbacks(arm);
+                        if (dragging) {
+                            dragging = false;
+                            if (pill != null) pill.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
+                            int bottomDp = Math.round((lp.y + dp(PAD_V_DP))
+                                    / getResources().getDisplayMetrics().density);
+                            prefs.edit().putInt(KEY_Y_DP, bottomDp).apply();
+                            EventLog.add(LockBarService.this, "moved bar to " + bottomDp + " dp from bottom");
+                        }
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        };
     }
 
     private interface Action {

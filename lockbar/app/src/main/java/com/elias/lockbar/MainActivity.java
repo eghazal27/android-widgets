@@ -86,7 +86,7 @@ public class MainActivity extends Activity {
         yLabel = label("", TEXT, 15);
         position.addView(yLabel);
         SeekBar y = new SeekBar(this);
-        y.setMax(700);
+        y.setMax(800);
         y.setProgress(prefs.getInt(LockBarService.KEY_Y_DP, LockBarService.DEFAULT_Y_DP));
         y.setProgressTintList(ColorStateList.valueOf(ACCENT));
         y.setThumbTintList(ColorStateList.valueOf(ACCENT));
@@ -249,7 +249,7 @@ public class MainActivity extends Activity {
     }
 
     private void setYLabel(int v) {
-        yLabel.setText("Bar position from top: " + v + " dp");
+        yLabel.setText("Bar position from bottom: " + v + " dp  (or long-press the bar on the lock screen and drag)");
     }
 
     private int dp(int v) {
