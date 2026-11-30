@@ -965,7 +965,7 @@ public class LockBarService extends AccessibilityService
             if (row) continue;
             for (int i = 0; i < children; i++) {
                 AccessibilityNodeInfo c = null;
-                try { c = n.getChild(i); } catch (RuntimeException ignored) { }
+                try { c = n.getChild(i); } catch (RuntimeException e) { }
                 if (c != null) queue.add(c);
             }
         }
