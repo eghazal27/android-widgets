@@ -31,6 +31,11 @@ jobs:
       - name: Show preinstalled Android SDK
         run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms"
 
+      # Build number = run number + 100. The workflow was renamed (lockbar -> slimmediaplayer),
+      # which restarted run numbers at 1; the offset keeps versionCode above the old builds (<= 9).
+      - name: Set build number
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+
       - name: Build debug APK
         run: gradle -p slimmediaplayer assembleDebug --no-daemon --stacktrace
 
@@ -51,6 +56,6 @@ jobs:
         run: |
           gh release delete lockbar-latest --yes --cleanup-tag || true
           gh release create lockbar-latest lockbar.apk \
-            --title "SlimMediaPlayer build ${GITHUB_RUN_NUMBER}" \
-            --notes "versionCode=${GITHUB_RUN_NUMBER} · built from ${GITHUB_SHA::7}. Install once from this page; after that use 'Check for updates' in the app." \
+            --title "SlimMediaPlayer build ${BUILD_NUMBER}" \
+            --notes "versionCode=${BUILD_NUMBER} · built from ${GITHUB_SHA::7}. Install once from this page; after that use 'Check for updates' in the app." \
             --prerelease

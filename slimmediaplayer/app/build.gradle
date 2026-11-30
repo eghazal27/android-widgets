@@ -9,7 +9,7 @@ android {
         minSdk 33
         targetSdk 36
         // CI run number, so you can tell on the phone which build is installed.
-        def build = (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
+        def build = (System.getenv('BUILD_NUMBER') ?: '0').toInteger()  // set by CI
         versionCode Math.max(1, build)
         versionName "0.2.${build}"
 
