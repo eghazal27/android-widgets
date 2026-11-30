@@ -1,0 +1,82 @@
+appops: ACCESS_RESTRICTED_SETTINGS: allow
+a11y attempt 1: com.elias.lockbar/com.elias.lockbar.LockBarService
+11-30 18:26:58.740   568  1755 D ConnectivityService: requestNetwork for uid/pid:10144/1644 activeRequest: null callbackRequest: 61 [NetworkRequest [ REQUEST id=62, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10144 RequestorUid: 10144 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false
+11-30 18:26:58.898   568   827 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=60, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10165 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:26:58.898   568   827 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=60, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10165 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:26:58.898   568   827 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=60, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10165 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:26:58.898   568   827 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=60, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10165 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:26:58.901   568   827 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=62, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10144 RequestorUid: 10144 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+11-30 18:26:58.901   568   827 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=62, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10144 RequestorUid: 10144 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+11-30 18:26:58.901   568   827 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=62, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10144 RequestorUid: 10144 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+11-30 18:26:58.901   568   827 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=62, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10144 RequestorUid: 10144 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+11-30 18:26:59.497   568   827 D ConnectivityService: registerNetworkAgent NetworkAgentInfo{network{100}  handle{432902426637}  ni{WIFI CONNECTING extra: } created=2026-11-30T18:26:59.496Z Score(Policies : IS_UNMETERED ; KeepConnected : 0)   lp{{LinkAddresses: [ ] DnsAddresses: [ ] Domains: null MTU: 0 Routes: [ ]}}  nc{[ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_ROAMING&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=54000Kbps LinkDnBandwidth>=54000Kbps Specifier: <WifiNetworkAgentSpecifier [WifiConfiguration=, SSID="AndroidWifi", BSSID=02:15:b2:00:00:01, band=1, mMatchLocalOnlySpecifiers=false]> TransportInfo: <SSID: "AndroidWifi", BSSID: 02:15:b2:00:00:01, MAC: 02:15:b2:00:00:00, IP: null, Security type: 0, Supplicant state: ASSOCIATED, Wi-Fi standard: legacy, RSSI: -127, Link speed: -1Mbps, Tx Link speed: -1Mbps, Max Supported Tx Link speed: 54Mbps, Rx Link speed: -1Mbps, Max Supported Rx Link speed: 54Mbps, Frequency: 2437MHz, Net ID: 0, Metered hint: false, score: 0, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: 1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none>"AndroidWifi"openMLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>, Vendor Data: <none>> AllowedUids: <{10172}> OwnerUid: 10172 AdminUids: [10172] SSID: "AndroidWifi" UnderlyingNetworks: Null]}  factorySerialNumber=5}
+== diagnostics
+a11y enabled: com.elias.lockbar/com.elias.lockbar.LockBarService
+     Bound services:{Service[label=SlimMediaPlayer, feedbackType[FEEDBACK_GENERIC], capabilities=1, eventTypes=[TYPE_WINDOW_STATE_CHANGED, TYPE_WINDOWS_CHANGED], notificationTimeout=100, requestA11yBtn=false]}
+     Enabled services:{{com.elias.lockbar/com.elias.lockbar.LockBarService}}
+[com.google.android.apps.wellbeing][com.google.android.apps.nexuslauncher][com.google.android.as][com.google.android.tts][com.elias.lockbar][com.google.android.googlequicksearchbox][com.google.android.inputmethod.latin][com.google.android.googlequicksearchbox]}]
+    state=null
+    SlimMediaPlayerTest com.elias.lockbar/SlimMediaPlayerTest/7 (userId=0)
+      state=PlaybackState {state=PLAYING(3), position=42000, buffered position=0, speed=1.0, updated=42945, actions=822, custom actions=[], active item id=-1, error=null}
+      state=PlaybackState {state=ERROR(7), position=0, buffered position=0, speed=0.0, updated=28692, actions=0, custom actions=[], active item id=-1, error=Bluetooth audio disconnected}
+lockbar.xml
+== lock + wake
+locked_1s      bar shown
+locked_4s      bar shown
+locked_9s      bar shown
+== placement (bottom pill)
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+rect: pill [151,1966][929,2113] of 1080x2400
+LockBar window: frame=[151,1787][929,1976]
+bottom band: FAIL pill overlaps the lock icon y=2018-2206: pill y=1966-2113 (81%-88% of 2400, measured rect)
+after_dump     bar shown
+own notifications: none
+locked_notif   bar shown
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+rect: pill [151,1808][929,1955] of 1080x2400
+bottom band with a notification: ok pill y=1808-1955 (75%-81% of 2400, measured rect); lock icon y=2018-2206, above it, gap 63 px (24 dp)
+== swipe down on the pill (must NOT hide it)
+swipe_down     bar shown
+ok   still shown after a swipe down on the pill
+== notification shade
+shade_cmd_open bar shown
+  shade: off nodes=13
+shade_cmd_closed bar shown
+shade_open     bar shown
+  shade: off nodes=13
+shade_closed   bar shown
+== quick settings
+qs_open        bar back
+qs_closed      bar back
+== volume panel
+volume_on      bar hidden (volume)
+  volume: (no line)
+  cover: volume panel on (id volume_dialog in window "null")
+volume_off     bar back
+== screensaver (dream)
+dream service: com.android.dreams.basic/.Colors
+after start-dreaming: mWakefulness=Dreaming
+dream_on       bar hidden (dream)
+dream_off      bar back
+== pause from the app side
+paused         bar back
+== unlock (PIN)
+unlocked       bar hidden
+== verdict
+ok   bar still visible after 9 s locked
+FAIL pill overlaps the lock icon y=2018-2206: pill y=1966-2113 (81%-88% of 2400, measured rect)
+ok   pill still in the bottom band with a notification
+ok   placed by SystemUI ids
+ok   bar back after the uiautomator dump
+ok   no notification posted by the app
+ok   hidden over the screensaver
+ok   back after the screensaver
+warn not hidden with shade open via cmd statusbar (bar shown)
+ok   back after shade closed (cmd statusbar)
+warn not hidden with shade open (bar shown)
+ok   back after shade closed (gesture)
+ok   hidden with the volume panel
+ok   back after the volume panel
+warn not hidden with QS open (bar back)
+ok   back after quick settings closed
+ok   gone after unlock
