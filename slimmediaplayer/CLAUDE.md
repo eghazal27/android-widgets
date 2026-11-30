@@ -1,4 +1,9 @@
-# LockBar — feasibility spike
+# SlimMediaPlayer (formerly LockBar)
+
+Display name SlimMediaPlayer. Internals keep the old name on purpose:
+package `com.elias.lockbar` (changing it = a different app, lost permissions,
+broken self-update), class names, and the `lockbar-latest` release / `lockbar.apk`
+asset that installed builds update from.
 
 Goal: replace the Pixel's large lock-screen media card with a slim bar
 (title + prev / play-pause / next) **on the main lock screen**, not the widget hub.
@@ -23,11 +28,12 @@ Only after these pass: design the real bar (mockup first), album art, AOD handli
 auto-avoid clock/notifications, Compose rewrite if worth it.
 
 ## Build / run
-No Android Studio: GitHub Actions builds every push to `lockbar/**`
-(`.github/workflows/lockbar.yml`) and publishes the APK to the
-`lockbar-latest` release. Install from that release page on the phone.
+No Android Studio: GitHub Actions builds every push to `slimmediaplayer/**`
+(`.github/workflows/slimmediaplayer.yml`) and publishes the APK to the
+`lockbar-latest` release. Install once from that release page; afterwards use "Check for updates" in the app
+(`Updater`: reads `versionCode=N` from the release notes, installs via PackageInstaller).
 Signed with the committed debug key (`app/debug.keystore`, debug-only) so
 new builds install as updates.
 
 Test results show inside the app (on-device event log via `EventLog`);
-`adb logcat -s LockBar` also works when a PC is around.
+`adb logcat -s LockBar` (log tag unchanged) also works when a PC is around.

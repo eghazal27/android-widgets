@@ -4,4 +4,4 @@ Personal Android customizations for my Pixel 10. Each folder is a standalone And
 
 | Project | What it does | Status |
 |---|---|---|
-| [`lockbar/`](lockbar/) | Slim media bar on the lock screen, replacing the large system media card | Feasibility spike |
+| [`slimmediaplayer/`](slimmediaplayer/) | SlimMediaPlayer: slim, expandable media player on the lock screen, replacing the large system card | In testing |

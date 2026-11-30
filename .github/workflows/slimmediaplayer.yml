@@ -1,16 +1,16 @@
-name: lockbar
+name: slimmediaplayer
 
 on:
   push:
     branches: [main]
-    paths: ['lockbar/**', '.github/workflows/lockbar.yml']
+    paths: ['slimmediaplayer/**', '.github/workflows/slimmediaplayer.yml']
   workflow_dispatch:
 
 permissions:
   contents: write   # to publish the APK as a release
 
 concurrency:
-  group: lockbar
+  group: slimmediaplayer
   cancel-in-progress: true
 
 jobs:
@@ -32,23 +32,25 @@ jobs:
         run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms"
 
       - name: Build debug APK
-        run: gradle -p lockbar assembleDebug --no-daemon --stacktrace
+        run: gradle -p slimmediaplayer assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK
-        run: cp lockbar/app/build/outputs/apk/debug/app-debug.apk lockbar.apk
+        run: cp slimmediaplayer/app/build/outputs/apk/debug/app-debug.apk lockbar.apk
 
       - uses: actions/upload-artifact@v5
         with:
-          name: lockbar-apk
+          name: slimmediaplayer-apk
           path: lockbar.apk
 
       # One stable download link for the phone: always replaced by the latest build.
+      # Tag "lockbar-latest" and asset "lockbar.apk" keep their original names on purpose:
+      # already-installed builds look for exactly these in the in-app updater.
       - name: Publish "lockbar-latest" release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete lockbar-latest --yes --cleanup-tag || true
           gh release create lockbar-latest lockbar.apk \
-            --title "LockBar build ${GITHUB_RUN_NUMBER}" \
+            --title "SlimMediaPlayer build ${GITHUB_RUN_NUMBER}" \
             --notes "versionCode=${GITHUB_RUN_NUMBER} · built from ${GITHUB_SHA::7}. Install once from this page; after that use 'Check for updates' in the app." \
             --prerelease

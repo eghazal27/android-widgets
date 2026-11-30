@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         root.setPadding(dp(20), dp(24), dp(20), dp(32));
 
         TextView header = new TextView(this);
-        header.setText("LockBar");
+        header.setText("SlimMediaPlayer");
         header.setTextColor(TEXT);
         header.setTextSize(30);
         header.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         setup.addView(a11yStatus);
         setup.addView(button("1. Grant notification access", true,
                 new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        setup.addView(button("2. Turn on LockBar in Accessibility", true,
+        setup.addView(button("2. Turn on SlimMediaPlayer in Accessibility", true,
                 new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         setup.addView(button("If blocked: App info > ⋮ > Allow restricted settings", false,
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -237,8 +237,8 @@ public class MainActivity extends Activity {
 
     private void installUpdate(String apkUrl) {
         if (!getPackageManager().canRequestPackageInstalls()) {
-            // One-time: Android needs "Install unknown apps" allowed for LockBar.
-            updateStatus.setText("Allow LockBar to install apps, then come back and tap Install again.");
+            // One-time: Android needs "Install unknown apps" allowed for SlimMediaPlayer.
+            updateStatus.setText("Allow SlimMediaPlayer to install apps, then come back and tap Install again.");
             try {
                 startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:" + getPackageName())));

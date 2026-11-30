@@ -418,7 +418,7 @@ public class LockBarService extends AccessibilityService
             listening = false;
             if (!warnedNoAccess) {
                 warnedNoAccess = true;
-                EventLog.add(this, "ERROR no notification access - grant it in LockBar");
+                EventLog.add(this, "ERROR no notification access - grant it in SlimMediaPlayer");
             }
             watch(null);
         }

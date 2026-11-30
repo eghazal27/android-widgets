@@ -101,7 +101,7 @@ final class Updater {
             c.setReadTimeout(30000);
             c.setInstanceFollowRedirects(false);
             c.setRequestProperty("Accept", accept);
-            c.setRequestProperty("User-Agent", "LockBar-updater");
+            c.setRequestProperty("User-Agent", "SlimMediaPlayer-updater");
             int status = c.getResponseCode();
             if (status >= 300 && status < 400) {
                 String next = c.getHeaderField("Location");
