@@ -28,6 +28,12 @@ adb logcat -c
 adb shell am start -W -n "$PKG/.TestPlayerActivity" >/dev/null
 sleep 3
 
+note "== diagnostics"
+note "a11y enabled: $(adb shell settings get secure enabled_accessibility_services)"
+adb shell dumpsys accessibility | grep -iE "lockbar|Bound services|Enabled services" | head -5 | tee -a "$OUT/summary.txt"
+adb shell dumpsys media_session | grep -iE "SlimMediaPlayerTest|state=" | head -4 | tee -a "$OUT/summary.txt"
+adb shell run-as "$PKG" ls shared_prefs 2>&1 | tee -a "$OUT/summary.txt"
+
 eventlog() {
   adb shell run-as "$PKG" cat shared_prefs/lockbar.xml 2>/dev/null | python3 -c '
 import sys, html, re
@@ -78,6 +84,8 @@ u=$(shot unlocked 2 | tail -1)
 
 adb logcat -d > "$OUT/logcat.txt"
 eventlog > "$OUT/eventlog_final.txt"
+echo "---- event log (newest first) ----"; cat "$OUT/eventlog_final.txt"
+echo "---- logcat LockBar / crashes ----"; grep -E "LockBar|FATAL|AndroidRuntime" "$OUT/logcat.txt" | tail -60
 
 note "== verdict"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" && grep -A3 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "$PKG"; then

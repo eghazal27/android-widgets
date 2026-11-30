@@ -81,6 +81,23 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash slimmediaplayer/ci/smoke.sh lockbar.apk
 
+      # Results also go to the "smoke-results" branch (one folder per run) so they can be
+      # read with plain git, where downloading Actions artifacts isn't possible.
+      - name: Push smoke results to branch
+        if: always()
+        run: |
+          [ -d smoke-out ] || exit 0
+          git config user.name "smoke-bot"; git config user.email "smoke-bot@users.noreply.github.com"
+          mv smoke-out /tmp/smoke-out
+          git fetch --depth=1 origin smoke-results:smoke-results 2>/dev/null && git checkout smoke-results || git checkout --orphan smoke-results
+          git rm -rq --cached . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name 'run-*' -exec rm -rf {} +
+          ls -d run-* 2>/dev/null | sort -t- -k2 -n | head -n -5 | xargs -r rm -rf   # keep the last few runs
+          cp -r /tmp/smoke-out "run-${GITHUB_RUN_NUMBER}"
+          git add -A run-*
+          git commit -qm "smoke results run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})"
+          git push -f origin smoke-results
+
       - name: Upload smoke results
         if: always()
         uses: actions/upload-artifact@v5
