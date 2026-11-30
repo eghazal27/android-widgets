@@ -98,10 +98,10 @@ public class LockBarService extends AccessibilityService
         try {
             msm.addOnActiveSessionsChangedListener(sessionsListener, listener);
         } catch (SecurityException e) {
-            Log.w(TAG, "No notification access yet - grant it in the LockBar app", e);
+            EventLog.add(this, "ERROR no notification access - grant it in LockBar");
         }
         reloadSessions();
-        Log.i(TAG, "service connected");
+        EventLog.add(this, "service connected");
     }
 
     @Override
@@ -160,8 +160,8 @@ public class LockBarService extends AccessibilityService
         controller = c;
         if (controller != null) {
             controller.registerCallback(controllerCallback, main);
-            Log.d(TAG, "session: " + controller.getPackageName()
-                    + " (playbackType=" + playbackType(controller) + ")");
+            EventLog.add(this, "session: " + controller.getPackageName()
+                    + " (" + playbackType(controller) + ")");
         }
     }
 
@@ -227,9 +227,9 @@ public class LockBarService extends AccessibilityService
         try {
             wm.addView(row, lp);
             bar = row;
-            Log.i(TAG, "bar shown over keyguard");
+            EventLog.add(this, "bar shown over lock screen");
         } catch (Exception e) {
-            Log.e(TAG, "could not add overlay", e);
+            EventLog.add(this, "ERROR could not add overlay: " + e);
         }
     }
 
@@ -241,12 +241,12 @@ public class LockBarService extends AccessibilityService
         b.setPadding(dp(10), dp(10), dp(10), dp(10));
         b.setOnClickListener(v -> {
             // Test 1: if this line appears in Logcat while locked, touches work.
-            Log.i(TAG, "TAP " + name + " while locked=" + km.isKeyguardLocked()
+            EventLog.add(this, "TAP " + name + " while locked=" + km.isKeyguardLocked()
                     + " session=" + (controller == null ? "none" : controller.getPackageName()
                     + " " + playbackType(controller)));
             v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
             if (controller != null) {
-                try { action.run(); } catch (Exception e) { Log.e(TAG, "control failed", e); }
+                try { action.run(); } catch (Exception e) { EventLog.add(this, "ERROR control failed: " + e); }
             }
         });
         return b;
@@ -258,7 +258,7 @@ public class LockBarService extends AccessibilityService
         bar = null;
         title = null;
         playPause = null;
-        Log.i(TAG, "bar hidden");
+        EventLog.add(this, "bar hidden");
     }
 
     private void render() {

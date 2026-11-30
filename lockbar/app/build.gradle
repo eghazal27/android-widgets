@@ -11,6 +11,18 @@ android {
         versionCode 1
         versionName '0.1-spike'
     }
+
+    // Fixed debug key (committed on purpose, debug-only) so CI builds install
+    // as updates over each other instead of forcing an uninstall every time.
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

@@ -15,7 +15,7 @@ Device: Pixel 10, Android 17 QPR2 (stock, not rooted). Owner: Elias.
 - No dependencies, plain Java + framework APIs.
 
 ## What this spike must answer (go/no-go)
-1. Do taps on the overlay register while locked? Look for `TAP ... locked=true` in Logcat (tag `LockBar`).
+1. Do taps on the overlay register while locked? Look for `TAP ... locked=true` in the app's event log.
 2. Do transport controls work for a cast session (`playbackType=REMOTE/cast`)?
 3. Does the bar appear on face-unlock wake without flicker?
 
@@ -23,5 +23,11 @@ Only after these pass: design the real bar (mockup first), album art, AOD handli
 auto-avoid clock/notifications, Compose rewrite if worth it.
 
 ## Build / run
-Open in Android Studio, run on the phone (USB or wireless debugging).
-`adb logcat -s LockBar` to watch the test.
+No Android Studio: GitHub Actions builds every push to `lockbar/**`
+(`.github/workflows/lockbar.yml`) and publishes the APK to the
+`lockbar-latest` release. Install from that release page on the phone.
+Signed with the committed debug key (`app/debug.keystore`, debug-only) so
+new builds install as updates.
+
+Test results show inside the app (on-device event log via `EventLog`);
+`adb logcat -s LockBar` also works when a PC is around.

@@ -6,8 +6,10 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.graphics.Typeface;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -16,6 +18,10 @@ public class MainActivity extends Activity {
 
     private TextView status;
     private TextView yLabel;
+    private TextView log;
+    private SharedPreferences prefs;
+    private final SharedPreferences.OnSharedPreferenceChangeListener logListener =
+            (p, key) -> { if (EventLog.KEY.equals(key)) runOnUiThread(this::showLog); };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,7 +44,7 @@ public class MainActivity extends Activity {
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:" + getPackageName()))));
 
-        SharedPreferences prefs = getSharedPreferences(LockBarService.PREFS, MODE_PRIVATE);
+        prefs = getSharedPreferences(LockBarService.PREFS, MODE_PRIVATE);
         yLabel = new TextView(this);
         yLabel.setPadding(0, pad, 0, 0);
         root.addView(yLabel);
@@ -60,10 +66,25 @@ public class MainActivity extends Activity {
         TextView hint = new TextView(this);
         hint.setPadding(0, pad, 0, 0);
         hint.setText("Test: play something, lock the phone, wake it, tap pause on the slim bar. "
-                + "Then repeat while casting. Watch Logcat with tag LockBar.");
+                + "Then repeat while casting. Come back here and read the log: "
+                + "'TAP ... locked=true' means touches work on the lock screen.");
         root.addView(hint);
 
-        setContentView(root);
+        Button clear = new Button(this);
+        clear.setText("Clear log");
+        clear.setAllCaps(false);
+        clear.setOnClickListener(v -> EventLog.clear(this));
+        root.addView(clear);
+
+        log = new TextView(this);
+        log.setTypeface(Typeface.MONOSPACE);
+        log.setTextSize(12);
+        log.setTextIsSelectable(true);
+        root.addView(log);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(root);
+        setContentView(scroll);
     }
 
     @Override
@@ -78,6 +99,18 @@ public class MainActivity extends Activity {
         boolean acc = a11y != null && a11y.contains(pkg);
         status.setText("Notification access: " + (notif ? "ON" : "off")
                 + "\nAccessibility service: " + (acc ? "ON" : "off"));
+        prefs.registerOnSharedPreferenceChangeListener(logListener);
+        showLog();
+    }
+
+    @Override
+    protected void onPause() {
+        prefs.unregisterOnSharedPreferenceChangeListener(logListener);
+        super.onPause();
+    }
+
+    private void showLog() {
+        log.setText(EventLog.read(this));
     }
 
     private Button button(String label, Intent intent) {
