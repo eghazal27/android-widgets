@@ -72,7 +72,7 @@ and tune them from the in-app log.
 
 Log lines to ask for: `shade: on (tiles=5 at 21%:id,... | id=<id> top-bottom% | bouncer ...)/off nodes=N`,
 `toggles ignored: low/keyguard 2 at 93%:id,...`, `win: app= keyguardWin= leaving= (app window covers N% of screen)`,
-`bar hidden (no session|dismissed)`, `dismissed (...) swipe dy=..dp ..ms from y=..%`, `swipe down ignored (too slow)`,
+`bar hidden (no session)`,
 `place: bottom pill at ...` / `rect: pill ...` / `cover: ...` / `volume: ...` (last section), `ids+: ...`
 (each SystemUI id once), `bar hidden (shade|keyguard covered|dream|widgets|volume)`, `bar back`,
 `scan: no SystemUI tree`. `EventLog` keeps 100 lines now.
@@ -81,7 +81,7 @@ Not explained by the recording: the bar disappears at 20.5 s, ~1 s before the ho
 screen, and does not come back on the re-lock at 25 s. Looks like the swipe-down
 dismissal (`dismissed (returns when something new plays)`), which survives lock/unlock.
 
-## Build 104: bar vanished ~1 s after appearing and stayed away
+## Build 104: bar vanished ~1 s after appearing and stayed away (history; dismiss later removed entirely)
 Frame-by-frame, both recordings show a 160 ms fade with a slight rise. Only `hideBar()` animates
 like that; `park()` (shade / keyguard covered) and `removeBar()` (unlock) are instant. So it was
 not the scan: it was the swipe-down dismissal (or, less likely, the session vanishing). The pill
@@ -145,7 +145,7 @@ Removed: `syncSpacer` & co, `res/layout/spacer.xml`, `POST_NOTIFICATIONS`, `FORE
   `rectCheck` also corrects the window once the nav-bar inset is known).
 - Window: bottom-anchored, wrap-content. The expanded card (tap / swipe up, +92 dp) therefore grows
   UPWARD from the pill's bottom edge with no window move; it covers the sensor icon while open
-  (accepted). Tap / swipe down collapses; a quick flick down on the collapsed pill dismisses.
+  (accepted). Tap / swipe down collapses. Swipe down on the collapsed pill does nothing (swipe-to-dismiss removed after build 113: a slight slide hid the bar).
 
 ### Hidden while (all "parked", come back by the 700 ms poll / events)
 - Notification list pulled down on the lock screen: `shade: on (notification list: footer <id> at N% |

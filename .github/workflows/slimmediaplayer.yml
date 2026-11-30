@@ -2,7 +2,8 @@ name: slimmediaplayer
 
 on:
   push:
-    branches: [main]
+    # Any branch builds + runs the emulator smoke test; only main publishes (see the publish job).
+    branches: ['**']
     paths: ['slimmediaplayer/**', '.github/workflows/slimmediaplayer.yml']
   workflow_dispatch:
 
@@ -10,7 +11,7 @@ permissions:
   contents: write   # to publish the APK as a release
 
 concurrency:
-  group: slimmediaplayer
+  group: slimmediaplayer-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -107,6 +108,8 @@ jobs:
 
   publish:
     needs: [build, smoke-test]
+    # Review branches stop after the smoke test; Fable reviews, then merge to main to release.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v5

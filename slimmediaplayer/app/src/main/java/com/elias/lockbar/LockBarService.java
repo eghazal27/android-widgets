@@ -384,6 +384,7 @@ public class LockBarService extends AccessibilityService {
      * should (nav-bar inset learnt late), then log where the pill really is on screen
      * ("rect: pill [l,t][r,b] of WxH"; the smoke test gates on this line).
      */
+    private int rectStale;
     private final Runnable rectCheck = new Runnable() {
         @Override public void run() {
             if (!connected || bar == null || pill == null || hiding) return;
@@ -404,6 +405,15 @@ public class LockBarService extends AccessibilityService {
             if (expanded) return;
             int[] loc = new int[2];
             pill.getLocationOnScreen(loc);
+            // The view's screen position lags a window move; re-measure a few times before logging.
+            int wantTop = target()[0];
+            if ((SystemClock.uptimeMillis() - lastYChange < 1000 || Math.abs(loc[1] - wantTop) > dp(2))
+                    && rectStale++ < 5) {
+                bar.requestLayout();
+                main.postDelayed(this, 700);
+                return;
+            }
+            rectStale = 0;
             String line = "[" + loc[0] + "," + loc[1] + "][" + (loc[0] + pill.getWidth()) + ","
                     + (loc[1] + pill.getHeight()) + "] of " + screenW() + "x" + screenH();
             if (!line.equals(lastRectLog)) {
@@ -1755,8 +1765,8 @@ public class LockBarService extends AccessibilityService {
 
     /**
      * Touches on the artwork / text: tap = expand or collapse, horizontal swipe = other app,
-     * swipe up = expand (the card grows upward), swipe down = collapse, quick flick down on the
-     * collapsed pill = dismiss. The pill's position is fixed (see target()); no dragging.
+     * swipe up = expand (the card grows upward), swipe down = collapse. No swipe-to-dismiss.
+     * The pill's position is fixed (see target()); no dragging.
      */
     private View.OnTouchListener dragListener() {
         return new View.OnTouchListener() {
@@ -1782,7 +1792,7 @@ public class LockBarService extends AccessibilityService {
                             swiped = true;
                             switchSession(dx < 0 ? 1 : -1);
                         }
-                        // Vertical swipe: up expands; down collapses, or dismisses when collapsed.
+                        // Vertical swipe: up expands; down collapses (no dismiss).
                         if (!swiped && Math.abs(dy) > dp(36) && Math.abs(dy) > Math.abs(dx) * 1.5f) {
                             if (dy < 0) {
                                 swiped = true;
@@ -1790,14 +1800,11 @@ public class LockBarService extends AccessibilityService {
                             } else if (expanded) {
                                 swiped = true;
                                 setExpanded(false, true);
-                            } else if (dy > dp(DISMISS_DP) && dy > Math.abs(dx) * 2f) {
-                                // Collapsed + down = dismiss, but only for a quick, long flick.
+                            } else {
+                                // Collapsed + down: nothing. Swipe-to-dismiss was removed (build 113
+                                // feedback: a slight downward slide hid the bar for the whole lock
+                                // screen). Like Samsung's Now Bar, the pill stays put.
                                 swiped = true;
-                                long ms = e.getEventTime() - e.getDownTime();
-                                String how = "swipe dy=" + pxToDp(Math.round(dy)) + "dp " + ms + "ms from y="
-                                        + Math.round(downRawY * 100 / screenH()) + "%";
-                                if (ms <= DISMISS_MS) dismiss(how);
-                                else EventLog.add(LockBarService.this, "swipe down ignored (too slow): " + how);
                             }
                         }
                         return true;
