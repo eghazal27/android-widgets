@@ -107,6 +107,9 @@ public class LockBarService extends AccessibilityService
 
     private final List<Watch> watched = new ArrayList<>();
     private Watch current;
+    /** Session the user swiped to; kept until another app starts playing after the swipe. */
+    private Watch manual;
+    private long manualAt;
     private String lastSummary = "";
 
     // Overlay views; all null while the bar is not attached.
@@ -120,6 +123,7 @@ public class LockBarService extends AccessibilityService
     private ImageView playPause;
     private GradientDrawable playBg;
     private ProgressLine progress;
+    private TextView dots;
     private boolean hiding;
 
     // What the views currently show, so repeated callbacks don't re-animate.
@@ -146,6 +150,7 @@ public class LockBarService extends AccessibilityService
         MediaMetadata md;
         String type = "?";
         String label;
+        long startedAt;
 
         Watch(MediaController c) {
             this.c = c;
@@ -167,7 +172,9 @@ public class LockBarService extends AccessibilityService
         }
 
         @Override public void onPlaybackStateChanged(PlaybackState s) {
+            boolean was = playingLike(st());
             state = s;
+            if (!was && playingLike(st())) startedAt = android.os.SystemClock.elapsedRealtime();
             repick();
         }
 
@@ -412,6 +419,19 @@ public class LockBarService extends AccessibilityService
         }
         if (same != null && bestScore >= 0 && score(same) == bestScore) best = same;
 
+        // A swiped-to session wins until it goes away or another app starts playing after the swipe.
+        Watch man = null;
+        if (manual != null) {
+            for (Watch w : watched) if (score(w) >= 0 && sameSession(w, manual)) man = w;
+            if (man != null) {
+                for (Watch w : watched) {
+                    if (w != man && playingLike(w.st()) && w.startedAt > manualAt) { man = null; break; }
+                }
+            }
+        }
+        manual = man;
+        if (man != null) best = man;
+
         String sum = summary.length() == 0 ? "none" : summary.toString();
         if (!sum.equals(lastSummary)) {
             lastSummary = sum;
@@ -624,6 +644,17 @@ public class LockBarService extends AccessibilityService
                 w -> w.c.getTransportControls().skipToNext()),
                 new LinearLayout.LayoutParams(dp(40), dp(40)));
 
+        dots = new TextView(this);
+        dots.setTextColor(0x99FFFFFF);
+        dots.setTextSize(TypedValue.COMPLEX_UNIT_SP, 6);
+        dots.setIncludeFontPadding(false);
+        dots.setVisibility(View.GONE);
+        FrameLayout.LayoutParams dotsLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        dotsLp.bottomMargin = dp(5);
+        p.addView(dots, dotsLp);
+
         progress = new ProgressLine(this);
         progress.setColor(curAccent);
         progress.setVisibility(View.INVISIBLE);
@@ -721,6 +752,7 @@ public class LockBarService extends AccessibilityService
         playPause = null;
         playBg = null;
         progress = null;
+        dots = null;
         artSource = null;
         hiding = false;
     }
@@ -732,8 +764,10 @@ public class LockBarService extends AccessibilityService
     private View.OnTouchListener dragListener() {
         return new View.OnTouchListener() {
             float downRawY;
+            float downRawX;
             int downY;
             boolean dragging;
+            boolean swiped;
             final Runnable arm = () -> {
                 if (bar == null || pill == null) return;
                 dragging = true;
@@ -747,14 +781,23 @@ public class LockBarService extends AccessibilityService
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         downRawY = e.getRawY();
+                        downRawX = e.getRawX();
                         downY = lp.y;
                         dragging = false;
+                        swiped = false;
                         main.postDelayed(arm, LONG_PRESS_MS);
                         return true;
                     case MotionEvent.ACTION_MOVE:
                         if (!dragging) {
+                            float dx = e.getRawX() - downRawX;
+                            float dy = e.getRawY() - downRawY;
                             // Moved before the long-press fired: not a drag.
-                            if (Math.abs(e.getRawY() - downRawY) > dp(8)) main.removeCallbacks(arm);
+                            if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) main.removeCallbacks(arm);
+                            // Horizontal swipe: switch to the next/previous app.
+                            if (!swiped && Math.abs(dx) > dp(40) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                                swiped = true;
+                                switchSession(dx < 0 ? 1 : -1);
+                            }
                             return true;
                         }
                         // Gravity is BOTTOM, so moving the finger up increases y.
@@ -778,6 +821,50 @@ public class LockBarService extends AccessibilityService
                 }
             }
         };
+    }
+
+    private List<Watch> candidates() {
+        List<Watch> out = new ArrayList<>();
+        for (Watch w : watched) if (score(w) >= 0) out.add(w);
+        return out;
+    }
+
+    /** dir = +1 next app, -1 previous app (wraps around), like the system player's carousel. */
+    private void switchSession(int dir) {
+        List<Watch> list = candidates();
+        if (list.size() < 2 || current == null) return;
+        int i = 0;
+        for (int k = 0; k < list.size(); k++) if (sameSession(list.get(k), current)) i = k;
+        Watch next = list.get((i + dir + list.size()) % list.size());
+        manual = next;
+        manualAt = android.os.SystemClock.elapsedRealtime();
+        current = next;
+        EventLog.add(this, "switched to: " + next.pkg);
+        if (pill != null) pill.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        // Content slides in from the side the finger came from.
+        float from = dir > 0 ? dp(28) : -dp(28);
+        for (View v : new View[] { art, texts }) {
+            if (v == null) continue;
+            v.animate().cancel();
+            v.setTranslationX(from);
+            v.setAlpha(0.2f);
+            v.animate().translationX(0f).alpha(1f).setDuration(220)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+        }
+        render();
+    }
+
+    private void updateDots() {
+        if (dots == null) return;
+        List<Watch> list = candidates();
+        if (list.size() < 2) { dots.setVisibility(View.GONE); return; }
+        StringBuilder sb = new StringBuilder();
+        for (Watch w : list) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(current != null && sameSession(w, current) ? '\u25CF' : '\u25CB');
+        }
+        dots.setText(sb);
+        dots.setVisibility(View.VISIBLE);
     }
 
     private interface Action {
@@ -833,6 +920,7 @@ public class LockBarService extends AccessibilityService
 
     private void render() {
         if (bar == null || current == null) return;
+        updateDots();
         Watch w = current;
         MediaMetadata md = w.md;
         boolean first = metaSig == null;
