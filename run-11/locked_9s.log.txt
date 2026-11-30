@@ -1,0 +1,16 @@
+11:16:14  win: app=false keyguardWin=true leaving=false
+11:16:13  sysui: "Lock screen 11
+16 Mon, Nov 30 T-Mobile 100%"
+11:16:12  place: fixed under date at 12% (by ids; spacer row not found)
+11:16:12  ids+: battery,keyguard_indication_text_bottom
+11:16:12  ids+: legacy_window_root,notification_panel,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area,wifi_signal,mobile_combo
+11:16:11  bar shown over lock screen
+11:16:10  place: fixed under date at 28% (default, layout unknown; spacer row not found)
+11:16:10  shade: off nodes=1
+11:16:10  win: app=true keyguardWin=false leaving=false
+11:16:09  spacer: posted (colorized foreground service: top of the stack)
+11:16:03  using: com.elias.lockbar
+11:16:03  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+11:15:57  service connected
+11:15:57  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
