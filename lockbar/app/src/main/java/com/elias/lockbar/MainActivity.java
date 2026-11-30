@@ -60,7 +60,13 @@ public class MainActivity extends Activity {
         header.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         root.addView(header);
 
-        TextView tagline = label("A slim media bar for the lock screen", TEXT_DIM, 14);
+        String version;
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            version = "?";
+        }
+        TextView tagline = label("A slim media bar for the lock screen  ·  build " + version, TEXT_DIM, 14);
         root.addView(tagline);
 
         // ---- Setup

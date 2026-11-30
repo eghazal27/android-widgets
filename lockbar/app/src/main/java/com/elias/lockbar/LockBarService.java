@@ -26,7 +26,10 @@ import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.TransitionDrawable;
 import android.hardware.display.DisplayManager;
 import android.media.MediaMetadata;
+import android.content.res.Resources;
+import android.media.VolumeProvider;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Handler;
@@ -50,11 +53,16 @@ import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Draws a slim media bar (art + title/artist + prev / play-pause / next) over the
@@ -81,6 +89,10 @@ public class LockBarService extends AccessibilityService
     /** Transparent room above/below the pill so the slide-in is not clipped by the window. */
     private static final int PAD_V_DP = 8;
     private static final int ART_DP = 40;
+    /** Extra height of the expanded card (seek row + actions/volume row). */
+    private static final int EXTRA_DP = 92;
+    /** Like iOS: a paused session disappears after 15 minutes. */
+    private static final long STALE_MS = 15 * 60 * 1000L;
     private static final long TICK_MS = 500;
 
     private static final int NEUTRAL_ACCENT = 0xFFD7E3FF;
@@ -124,7 +136,26 @@ public class LockBarService extends AccessibilityService
     private GradientDrawable playBg;
     private ProgressLine progress;
     private TextView dots;
+    private EqBars eq;
+    private LinearLayout extra;
+    private SeekBar seek;
+    private TextView tElapsed;
+    private TextView tRemain;
+    private LinearLayout actionsRow;
+    private ImageView outIcon;
+    private SeekBar volume;
+    private boolean expanded;
+    private boolean seeking;
+    private boolean volumeTouch;
+    private String actionsSig;
+    private ValueAnimator heightAnim;
     private boolean hiding;
+
+    /** Swipe-down dismissal; cleared when something starts playing or the track changes. */
+    private long dismissedAt;
+    /** When each session stopped playing (survives session reloads). */
+    private final Map<MediaSession.Token, Long> pausedSince = new HashMap<>();
+    private final Runnable staleCheck = this::repick;
 
     // What the views currently show, so repeated callbacks don't re-animate.
     private String metaSig;
@@ -146,6 +177,7 @@ public class LockBarService extends AccessibilityService
     private final class Watch extends MediaController.Callback {
         final MediaController c;
         final String pkg;
+        final MediaSession.Token token;
         PlaybackState state;
         MediaMetadata md;
         String type = "?";
@@ -155,6 +187,7 @@ public class LockBarService extends AccessibilityService
         Watch(MediaController c) {
             this.c = c;
             this.pkg = c.getPackageName();
+            this.token = c.getSessionToken();
         }
 
         void load() {
@@ -165,6 +198,7 @@ public class LockBarService extends AccessibilityService
             } catch (RuntimeException e) {
                 Log.w(TAG, "session read failed: " + e);
             }
+            notePlayback(this);
         }
 
         int st() {
@@ -174,11 +208,22 @@ public class LockBarService extends AccessibilityService
         @Override public void onPlaybackStateChanged(PlaybackState s) {
             boolean was = playingLike(st());
             state = s;
-            if (!was && playingLike(st())) startedAt = android.os.SystemClock.elapsedRealtime();
+            if (!was && playingLike(st())) {
+                startedAt = android.os.SystemClock.elapsedRealtime();
+                if (dismissedAt != 0) { dismissedAt = 0; EventLog.add(LockBarService.this, "back: playback started"); }
+            }
+            notePlayback(this);
             repick();
         }
 
         @Override public void onMetadataChanged(MediaMetadata m) {
+            String oldT = text(md, MediaMetadata.METADATA_KEY_TITLE);
+            String newT = text(m, MediaMetadata.METADATA_KEY_TITLE);
+            if (dismissedAt != 0 && newT != null && !newT.equals(oldT)) {
+                dismissedAt = 0;
+                EventLog.add(LockBarService.this, "back: track changed");
+                main.post(recheck);
+            }
             boolean had = md != null;
             md = m;
             if (had != (m != null)) repick();
@@ -187,6 +232,7 @@ public class LockBarService extends AccessibilityService
 
         @Override public void onAudioInfoChanged(MediaController.PlaybackInfo info) {
             type = playbackType(info);
+            if (this == current && !volumeTouch) renderVolume(this);
             repick();
         }
 
@@ -396,6 +442,9 @@ public class LockBarService extends AccessibilityService
             w.load();
             watched.add(w);
         }
+        Set<MediaSession.Token> live = new HashSet<>();
+        for (Watch w : watched) live.add(w.token);
+        pausedSince.keySet().retainAll(live);
     }
 
     /**
@@ -444,7 +493,22 @@ public class LockBarService extends AccessibilityService
         refresh();
     }
 
-    private static int score(Watch w) {
+    private void notePlayback(Watch w) {
+        if (playingLike(w.st())) {
+            pausedSince.remove(w.token);
+        } else if (!pausedSince.containsKey(w.token)) {
+            pausedSince.put(w.token, SystemClock.elapsedRealtime());
+            main.postDelayed(staleCheck, STALE_MS + 1000);
+        }
+    }
+
+    private boolean stale(Watch w) {
+        Long t = pausedSince.get(w.token);
+        return t != null && SystemClock.elapsedRealtime() - t > STALE_MS;
+    }
+
+    private int score(Watch w) {
+        if (stale(w)) return -1;
         switch (w.st()) {
             case PlaybackState.STATE_PLAYING:
                 return 4;
@@ -518,7 +582,7 @@ public class LockBarService extends AccessibilityService
         boolean awake = pm == null || pm.isInteractive();
         boolean locked = km.isKeyguardLocked();
         if (!awake || !locked) shadeOpen = false;
-        boolean show = awake && locked && current != null && !shadeOpen;
+        boolean show = awake && locked && current != null && !shadeOpen && dismissedAt == 0;
         if (show) {
             if (bar == null) showBar();
             else if (bar.getVisibility() != View.VISIBLE) {
@@ -533,6 +597,7 @@ public class LockBarService extends AccessibilityService
                 // Screen off / AOD: keep the window attached but invisible, so waking is instant.
                 main.removeCallbacks(tick);
                 if (pill != null) pill.animate().cancel();
+                if (expanded) setExpanded(false, false);
                 bar.setVisibility(View.INVISIBLE);
             } else if (!locked) {
                 // Unlocked: get out of the way immediately.
@@ -582,7 +647,7 @@ public class LockBarService extends AccessibilityService
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(10), 0, dp(8), 0);
         p.addView(row, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(BAR_HEIGHT_DP), Gravity.TOP));
 
         art = new ImageView(this);
         art.setScaleType(ImageView.ScaleType.FIT_XY);
@@ -622,10 +687,21 @@ public class LockBarService extends AccessibilityService
         subtitle.setIncludeFontPadding(false);
         subtitle.setSingleLine(true);
         subtitle.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+        // Subtitle row: animated equalizer while playing, then artist / app name.
+        LinearLayout subRow = new LinearLayout(this);
+        subRow.setOrientation(LinearLayout.HORIZONTAL);
+        subRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams subRowLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        subLp.topMargin = dp(3);
-        col.addView(subtitle, subLp);
+        subRowLp.topMargin = dp(3);
+        col.addView(subRow, subRowLp);
+        eq = new EqBars(this);
+        eq.setColor(curAccent);
+        LinearLayout.LayoutParams eqLp = new LinearLayout.LayoutParams(dp(10), dp(9));
+        eqLp.setMarginEnd(dp(6));
+        subRow.addView(eq, eqLp);
+        subRow.addView(subtitle, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         row.addView(button(R.drawable.ic_prev, "prev", "Previous", false,
                 w -> w.c.getTransportControls().skipToPrevious()),
@@ -643,6 +719,8 @@ public class LockBarService extends AccessibilityService
         row.addView(button(R.drawable.ic_next, "next", "Next", false,
                 w -> w.c.getTransportControls().skipToNext()),
                 new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        buildExtra(p);
 
         dots = new TextView(this);
         dots.setTextColor(0x99FFFFFF);
@@ -753,6 +831,19 @@ public class LockBarService extends AccessibilityService
         playBg = null;
         progress = null;
         dots = null;
+        eq = null;
+        extra = null;
+        seek = null;
+        tElapsed = null;
+        tRemain = null;
+        actionsRow = null;
+        outIcon = null;
+        volume = null;
+        expanded = false;
+        seeking = false;
+        volumeTouch = false;
+        actionsSig = null;
+        if (heightAnim != null) { heightAnim.cancel(); heightAnim = null; }
         artSource = null;
         hiding = false;
     }
@@ -798,6 +889,13 @@ public class LockBarService extends AccessibilityService
                                 swiped = true;
                                 switchSession(dx < 0 ? 1 : -1);
                             }
+                            // Vertical swipe: up expands; down collapses, or dismisses when collapsed.
+                            if (!swiped && Math.abs(dy) > dp(36) && Math.abs(dy) > Math.abs(dx) * 1.5f) {
+                                swiped = true;
+                                if (dy < 0) { if (!expanded) setExpanded(true, true); }
+                                else if (expanded) setExpanded(false, true);
+                                else dismiss();
+                            }
                             return true;
                         }
                         // Gravity is BOTTOM, so moving the finger up increases y.
@@ -807,6 +905,10 @@ public class LockBarService extends AccessibilityService
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         main.removeCallbacks(arm);
+                        if (!dragging && !swiped && e.getActionMasked() == MotionEvent.ACTION_UP
+                                && e.getEventTime() - e.getDownTime() < LONG_PRESS_MS) {
+                            setExpanded(!expanded, true); // plain tap
+                        }
                         if (dragging) {
                             dragging = false;
                             if (pill != null) pill.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
@@ -865,6 +967,244 @@ public class LockBarService extends AccessibilityService
         }
         dots.setText(sb);
         dots.setVisibility(View.VISIBLE);
+    }
+
+    // ---------------------------------------------------------------- expanded card
+
+    private void buildExtra(FrameLayout p) {
+        extra = new LinearLayout(this);
+        extra.setOrientation(LinearLayout.VERTICAL);
+        extra.setPadding(dp(14), 0, dp(14), dp(10));
+        extra.setVisibility(View.GONE);
+        extra.setAlpha(0f);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(EXTRA_DP), Gravity.TOP);
+        lp.topMargin = dp(BAR_HEIGHT_DP);
+        p.addView(extra, lp);
+
+        // Seek row: elapsed | bar | remaining
+        LinearLayout seekRow = new LinearLayout(this);
+        seekRow.setGravity(Gravity.CENTER_VERTICAL);
+        tElapsed = smallText();
+        tRemain = smallText();
+        seek = new SeekBar(this);
+        seek.setMax(1000);
+        seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x40FFFFFF));
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int v, boolean fromUser) {
+                if (fromUser && duration > 0 && tElapsed != null) tElapsed.setText(fmt(v * duration / 1000));
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) {
+                seeking = true;
+                main.removeCallbacks(tick);
+            }
+            @Override public void onStopTrackingTouch(SeekBar sb) {
+                seeking = false;
+                Watch w = current;
+                if (w != null && duration > 0) {
+                    long to = (long) sb.getProgress() * duration / 1000;
+                    try {
+                        w.c.getTransportControls().seekTo(to);
+                        EventLog.add(LockBarService.this, "seek to " + fmt(to));
+                    } catch (RuntimeException e) {
+                        EventLog.add(LockBarService.this, "ERROR seek failed: " + e);
+                    }
+                }
+                updateProgress();
+            }
+        });
+        seekRow.addView(tElapsed, new LinearLayout.LayoutParams(dp(44), LinearLayout.LayoutParams.WRAP_CONTENT));
+        seekRow.addView(seek, new LinearLayout.LayoutParams(0, dp(32), 1f));
+        tRemain.setGravity(Gravity.END);
+        seekRow.addView(tRemain, new LinearLayout.LayoutParams(dp(48), LinearLayout.LayoutParams.WRAP_CONTENT));
+        extra.addView(seekRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(36)));
+
+        // Bottom row: the app's own buttons (like, shuffle, ...) | output icon + volume
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        actionsRow = new LinearLayout(this);
+        actionsRow.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.addView(actionsRow, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        outIcon = new ImageView(this);
+        outIcon.setImageResource(R.drawable.ic_speaker);
+        outIcon.setImageTintList(ColorStateList.valueOf(0xCCFFFFFF));
+        bottom.addView(outIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        volume = new SeekBar(this);
+        volume.setProgressBackgroundTintList(ColorStateList.valueOf(0x40FFFFFF));
+        volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int v, boolean fromUser) {
+                Watch w = current;
+                if (!fromUser || w == null) return;
+                try { w.c.setVolumeTo(v, 0); } catch (RuntimeException e) { Log.w(TAG, "volume: " + e); }
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) { volumeTouch = true; }
+            @Override public void onStopTrackingTouch(SeekBar sb) {
+                volumeTouch = false;
+                EventLog.add(LockBarService.this, "volume " + sb.getProgress() + "/" + sb.getMax());
+            }
+        });
+        bottom.addView(volume, new LinearLayout.LayoutParams(dp(120), dp(32)));
+        extra.addView(bottom, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
+        applyColors(curAccent, curOnAccent, curTint);
+    }
+
+    private TextView smallText() {
+        TextView t = new TextView(this);
+        t.setTextColor(0xB3FFFFFF);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        t.setFontFeatureSettings("tnum");
+        t.setIncludeFontPadding(false);
+        return t;
+    }
+
+    /** Tap (or swipe up) grows the pill into a card; it grows upward since the bar is bottom-anchored. */
+    private void setExpanded(boolean e, boolean animate) {
+        if (pill == null || extra == null || e == expanded) return;
+        expanded = e;
+        EventLog.add(this, e ? "expanded" : "collapsed");
+        final View panel = extra;
+        final View p = pill;
+        final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) p.getLayoutParams();
+        int from = lp.height;
+        int to = dp(BAR_HEIGHT_DP) + (e ? dp(EXTRA_DP) : 0);
+        if (heightAnim != null) heightAnim.cancel();
+        panel.animate().cancel();
+        if (e) {
+            panel.setVisibility(View.VISIBLE);
+            actionsSig = null;
+        }
+        if (dots != null) dots.setAlpha(e ? 0f : 1f);
+        if (!animate) {
+            lp.height = to;
+            p.setLayoutParams(lp);
+            panel.setAlpha(e ? 1f : 0f);
+            if (!e) panel.setVisibility(View.GONE);
+        } else {
+            p.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            heightAnim = ValueAnimator.ofInt(from, to);
+            heightAnim.setDuration(280);
+            heightAnim.setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f));
+            heightAnim.addUpdateListener(an -> {
+                lp.height = (Integer) an.getAnimatedValue();
+                p.setLayoutParams(lp);
+            });
+            heightAnim.start();
+            panel.animate().alpha(e ? 1f : 0f).setStartDelay(e ? 90 : 0).setDuration(e ? 200 : 110)
+                    .withEndAction(() -> { if (!expanded) panel.setVisibility(View.GONE); })
+                    .start();
+        }
+        render();
+    }
+
+    /** The app's own buttons from PlaybackState.getCustomActions() (like, shuffle, repeat, 30s skip...). */
+    private void renderActions(Watch w) {
+        if (actionsRow == null) return;
+        List<PlaybackState.CustomAction> list = w.state == null ? null : w.state.getCustomActions();
+        StringBuilder sig = new StringBuilder(w.pkg);
+        if (list != null) for (PlaybackState.CustomAction ca : list) sig.append('|').append(ca.getAction()).append(ca.getIcon());
+        if (sig.toString().equals(actionsSig)) return;
+        actionsSig = sig.toString();
+        actionsRow.removeAllViews();
+        if (list == null || list.isEmpty()) return;
+        Resources res;
+        try {
+            res = getPackageManager().getResourcesForApplication(w.pkg);
+        } catch (Exception e) {
+            return;
+        }
+        int shown = 0;
+        for (PlaybackState.CustomAction ca : list) {
+            if (shown >= 4) break;
+            Drawable d = null;
+            try { d = res.getDrawable(ca.getIcon(), null); } catch (Exception ignored) { }
+            if (d == null) continue;
+            shown++;
+            ImageView b = new ImageView(this);
+            b.setImageDrawable(d);
+            b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            b.setPadding(dp(8), dp(8), dp(8), dp(8));
+            b.setImageTintList(ColorStateList.valueOf(0xE6FFFFFF));
+            b.setContentDescription(ca.getName());
+            b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), null, null));
+            final String action = ca.getAction();
+            final CharSequence name = ca.getName();
+            b.setOnClickListener(v -> {
+                Watch cw = current;
+                if (cw == null) return;
+                EventLog.add(this, "TAP " + name + " while locked=" + (km != null && km.isKeyguardLocked()));
+                v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+                try { cw.c.getTransportControls().sendCustomAction(action, null); }
+                catch (RuntimeException e) { EventLog.add(this, "ERROR action failed: " + e); }
+            });
+            actionsRow.addView(b, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        }
+    }
+
+    /** Cast (remote) sessions get the cast device's volume; local ones the media volume. */
+    private void renderVolume(Watch w) {
+        if (volume == null || outIcon == null) return;
+        MediaController.PlaybackInfo info = null;
+        try { info = w.c.getPlaybackInfo(); } catch (RuntimeException ignored) { }
+        boolean remote = info != null
+                && info.getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE;
+        outIcon.setImageResource(remote ? R.drawable.ic_cast : R.drawable.ic_speaker);
+        outIcon.setContentDescription(remote ? "Casting" : "This phone");
+        if (info == null || info.getMaxVolume() <= 0) {
+            volume.setEnabled(false);
+            return;
+        }
+        volume.setEnabled(info.getVolumeControl() != VolumeProvider.VOLUME_CONTROL_FIXED);
+        volume.setMax(info.getMaxVolume());
+        volume.setProgress(info.getCurrentVolume());
+    }
+
+    /** Swipe down on the collapsed bar: hide until something starts playing or the track changes. */
+    private void dismiss() {
+        dismissedAt = SystemClock.elapsedRealtime();
+        EventLog.add(this, "dismissed (returns when something new plays)");
+        if (pill != null) pill.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+        hideBar();
+    }
+
+    /** Three little bars that dance while audio plays (not audio-reactive: that needs mic permission). */
+    private static final class EqBars extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean running;
+
+        EqBars(Context c) {
+            super(c);
+            paint.setColor(Color.WHITE);
+        }
+
+        void setColor(int c) {
+            paint.setColor(c);
+            invalidate();
+        }
+
+        void setRunning(boolean r) {
+            running = r;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float w = getWidth();
+            float h = getHeight();
+            float bw = w / 5f;
+            long t = SystemClock.uptimeMillis();
+            for (int i = 0; i < 3; i++) {
+                float f = running
+                        ? 0.3f + 0.7f * (0.5f + 0.5f * (float) Math.sin(t / (110.0 + i * 37) + i * 1.9))
+                        : 0.3f;
+                float bh = Math.max(bw, h * f);
+                float x = i * 2 * bw;
+                canvas.drawRoundRect(x, h - bh, x + bw, h, bw / 2, bw / 2, paint);
+            }
+            if (running && isShown()) postInvalidateOnAnimation();
+        }
     }
 
     private interface Action {
@@ -956,6 +1296,11 @@ public class LockBarService extends AccessibilityService
             playPause.setContentDescription(playing == 1 ? "Pause" : "Play");
             // Expressive shape morph: circle when paused, rounded square while playing.
             morphPlayShape(playing == 1 ? dp(15) : dp(22), animate);
+        }
+        if (eq != null) eq.setRunning(playing == 1);
+        if (expanded) {
+            renderActions(w);
+            if (!volumeTouch) renderVolume(w);
         }
         updateProgress();
     }
@@ -1172,6 +1517,13 @@ public class LockBarService extends AccessibilityService
         if (playPause != null) playPause.setImageTintList(ColorStateList.valueOf(onAccent));
         if (progress != null) progress.setColor(accent);
         if (pillBg != null) pillBg.setColor(tint);
+        if (eq != null) eq.setColor(accent);
+        ColorStateList acc = ColorStateList.valueOf(accent);
+        for (SeekBar sb : new SeekBar[] { seek, volume }) {
+            if (sb == null) continue;
+            sb.setProgressTintList(acc);
+            sb.setThumbTintList(acc);
+        }
     }
 
     private static int lerpColor(int from, int to, float f) {
@@ -1194,20 +1546,34 @@ public class LockBarService extends AccessibilityService
         if (bar == null || hiding || current == null || progress == null) return;
         PlaybackState s = current.state;
         long pos = s == null ? -1 : s.getPosition();
-        if (s == null || duration <= 0 || pos < 0) {
-            progress.setVisibility(View.INVISIBLE);
-            return;
-        }
-        boolean playing = s.getState() == PlaybackState.STATE_PLAYING;
-        if (playing && s.getLastPositionUpdateTime() > 0) {
+        boolean known = s != null && duration > 0 && pos >= 0;
+        boolean playing = s != null && s.getState() == PlaybackState.STATE_PLAYING;
+        if (known && playing && s.getLastPositionUpdateTime() > 0) {
             long dt = SystemClock.elapsedRealtime() - s.getLastPositionUpdateTime();
             if (dt > 0) pos += (long) (dt * s.getPlaybackSpeed());
         }
-        progress.setFraction(clamp(pos / (float) duration, 0f, 1f));
-        progress.setVisibility(View.VISIBLE);
-        if (playing && pos < duration && (pm == null || pm.isInteractive())) {
-            main.postDelayed(tick, TICK_MS);
+        if (known) pos = Math.min(pos, duration);
+        float frac = known ? clamp(pos / (float) duration, 0f, 1f) : 0f;
+        if (known) progress.setFraction(frac);
+        progress.setVisibility(known && !expanded ? View.VISIBLE : View.INVISIBLE);
+
+        if (expanded && seek != null && !seeking) {
+            boolean canSeek = known && (s.getActions() & PlaybackState.ACTION_SEEK_TO) != 0;
+            seek.setEnabled(canSeek);
+            seek.setProgress(Math.round(frac * 1000));
+            tElapsed.setText(known ? fmt(pos) : "");
+            tRemain.setText(known ? "-" + fmt(duration - pos) : (playing ? "LIVE" : ""));
         }
+        if (known && playing && pos < duration && (pm == null || pm.isInteractive())) {
+            main.postDelayed(tick, expanded ? 250 : TICK_MS);
+        }
+    }
+
+    private static String fmt(long ms) {
+        long t = Math.max(0, ms / 1000);
+        long h = t / 3600, m = (t / 60) % 60, sec = t % 60;
+        return h > 0 ? String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, sec)
+                : String.format(java.util.Locale.US, "%d:%02d", m, sec);
     }
 
     /** Thin line along the bottom edge of the pill (clipped by the pill's rounded outline). */

@@ -8,8 +8,11 @@ android {
         applicationId 'com.elias.lockbar'
         minSdk 33
         targetSdk 36
-        versionCode 1
-        versionName '0.1-spike'
+        // CI run number, so you can tell on the phone which build is installed.
+        def build = (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
+        versionCode Math.max(1, build)
+        versionName "0.2.${build}"
+
     }
 
     // Fixed debug key (committed on purpose, debug-only) so CI builds install
