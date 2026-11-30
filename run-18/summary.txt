@@ -1,0 +1,83 @@
+appops: ACCESS_RESTRICTED_SETTINGS: allow
+a11y attempt 1: null
+a11y attempt 2: com.elias.lockbar/com.elias.lockbar.LockBarService
+11-30 18:45:41.407   558   815 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=88, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10185 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-30 18:45:41.421   558   635 D ConnectivityService: requestNetwork for uid/pid:10185/2604 activeRequest: null callbackRequest: 89 [NetworkRequest [ REQUEST id=90, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10185 RequestorUid: 10185 RequestorPkg: com.google.android.rkpdapp UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false
+11-30 18:45:41.424  2604  3079 D WM-NetworkStateTracker: Network capabilities changed: [ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=12000Kbps LinkDnBandwidth>=30000Kbps TransportInfo: <SSID: <unknown ssid>, BSSID: 02:00:00:00:00:00, MAC: 02:00:00:00:00:00, IP: /10.0.2.16, Security type: 0, Supplicant state: COMPLETED, Wi-Fi standard: legacy, RSSI: -50, Link speed: 2Mbps, Tx Link speed: 2Mbps, Max Supported Tx Link speed: 54Mbps, Rx Link speed: -1Mbps, Max Supported Rx Link speed: 54Mbps, Frequency: 2437MHz, Net ID: -1, Metered hint: false, score: 60, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: -1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none><none>MLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>, Vendor Data: <none>> SignalStrength: -50 UnderlyingNetworks: Null]
+11-30 18:45:41.426   558   815 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=90, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10185 RequestorUid: 10185 RequestorPkg: com.google.android.rkpdapp UnderlyingNetworks: Null] ]
+11-30 18:45:41.426   558   815 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=90, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10185 RequestorUid: 10185 RequestorPkg: com.google.android.rkpdapp UnderlyingNetworks: Null] ]
+11-30 18:45:41.427   558   815 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=90, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10185 RequestorUid: 10185 RequestorPkg: com.google.android.rkpdapp UnderlyingNetworks: Null] ]
+11-30 18:45:41.427   558   815 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=90, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10185 RequestorUid: 10185 RequestorPkg: com.google.android.rkpdapp UnderlyingNetworks: Null] ]
+11-30 18:45:41.628  2604  3079 D WM-NetworkStateTracker: Network capabilities changed: [ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=12000Kbps LinkDnBandwidth>=30000Kbps TransportInfo: <SSID: <unknown ssid>, BSSID: 02:00:00:00:00:00, MAC: 02:00:00:00:00:00, IP: /10.0.2.16, Security type: 0, Supplicant state: COMPLETED, Wi-Fi standard: legacy, RSSI: -50, Link speed: 6Mbps, Tx Link speed: 6Mbps, Max Supported Tx Link speed: 54Mbps, Rx Link speed: -1Mbps, Max Supported Rx Link speed: 54Mbps, Frequency: 2437MHz, Net ID: -1, Metered hint: false, score: 60, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: -1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none><none>MLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>, Vendor Data: <none>> SignalStrength: -50 UnderlyingNetworks: Null]
+11-30 18:45:42.056   558   822 D ConnectivityService: Switching to new default network for: uid/pid:1000/558 activeRequest: 16 callbackRequest: 16 [NetworkRequest [ TRACK_DEFAULT id=16, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10135 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ], NetworkRequest [ REQUEST id=17, [ Transports: SATELLITE Capabilities: INTERNET&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10135 UnderlyingNetworks: Null] ]] callback flags: 0 order: 40 isUidTracked: false using NetworkAgentInfo{network{101}  handle{437197393933}  ni{MOBILE[HSPA] CONNECTED extra: fast.t-mobile.com} created=2026-11-30T18:45:41.130Z Score(Policies : EVER_EVALUATED&EVER_VALIDATED&IS_VALIDATED ; KeepConnected : 0)  created 49402 firstValidated 49642 lastValidated 49642  lp{{InterfaceName: eth0 LinkAddresses: [ 10.0.2.15/24 ] DnsAddresses: [ /10.0.2.3 ] Domains: null MTU: 1500 TcpBufferSizes: 2097152,6291456,16777216,512000,2097152,8388608 Routes: [ 0.0.0.0/0 -> 10.0.2.2 eth0 mtu 1500,10.0.2.0/24 -> 0.0.0.0 eth0 mtu 0 ]}}  nc{[ Transports: CELLULAR Capabilities: MMS&SUPL&IA&XCAP&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=14Kbps LinkDnBandwidth>=14Kbps Specifier: <TelephonyNetworkSpecifier [mSubId = 1]> SubscriptionIds: {1} UnderlyingNetworks: Null]}  factorySerialNumber=4}
+11-30 18:45:42.067   558   822 D ConnectivityService: Switching to new default network for: uid/pid:1000/558 activeRequest: 1 callbackRequest: 1 [NetworkRequest [ REQUEST id=1, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]] callback flags: 1 order: 2147483647 isUidTracked: false using NetworkAgentInfo{network{101}  handle{437197393933}  ni{MOBILE[HSPA] CONNECTED extra: fast.t-mobile.com} created=2026-11-30T18:45:41.130Z Score(Policies : EVER_EVALUATED&EVER_VALIDATED&IS_VALIDATED ; KeepConnected : 0)  created 49402 firstValidated 49642 lastValidated 49642  lp{{InterfaceName: eth0 LinkAddresses: [ 10.0.2.15/24 ] DnsAddresses: [ /10.0.2.3 ] Domains: null MTU: 1500 TcpBufferSizes: 2097152,6291456,16777216,512000,2097152,8388608 Routes: [ 0.0.0.0/0 -> 10.0.2.2 eth0 mtu 1500,10.0.2.0/24 -> 0.0.0.0 eth0 mtu 0 ]}}  nc{[ Transports: CELLULAR Capabilities: MMS&SUPL&IA&XCAP&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=14Kbps LinkDnBandwidth>=14Kbps Specifier: <TelephonyNetworkSpecifier [mSubId = 1]> SubscriptionIds: {1} UnderlyingNetworks: Null]}  factorySerialNumber=4}
+== diagnostics
+a11y enabled: com.elias.lockbar/com.elias.lockbar.LockBarService
+     Bound services:{Service[label=SlimMediaPlayer, feedbackType[FEEDBACK_GENERIC], capabilities=1, eventTypes=[TYPE_WINDOW_STATE_CHANGED, TYPE_WINDOWS_CHANGED], notificationTimeout=100, requestA11yBtn=false]}
+     Enabled services:{{com.elias.lockbar/com.elias.lockbar.LockBarService}}
+[com.google.android.googlequicksearchbox][com.google.android.googlequicksearchbox][com.google.android.tts][com.google.android.inputmethod.latin][com.google.android.as][com.elias.lockbar][com.google.android.apps.nexuslauncher][com.google.android.apps.wellbeing]}]
+    state=null
+    SlimMediaPlayerTest com.elias.lockbar/SlimMediaPlayerTest/7 (userId=0)
+      state=PlaybackState {state=PLAYING(3), position=42000, buffered position=0, speed=1.0, updated=51197, actions=822, custom actions=[], active item id=-1, error=null}
+      state=PlaybackState {state=ERROR(7), position=0, buffered position=0, speed=0.0, updated=27770, actions=0, custom actions=[], active item id=-1, error=Bluetooth audio disconnected}
+lockbar.xml
+== lock + wake
+locked_1s      bar shown
+locked_4s      bar shown
+locked_9s      bar shown
+== placement (bottom pill)
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+rect: pill [151,1808][929,1955] of 1080x2400
+LockBar window: frame=[151,1787][929,1976]
+bottom band: ok pill y=1808-1955 (75%-81% of 2400, measured rect); lock icon not in the uiautomator dump
+after_dump     bar hidden
+own notifications: none
+locked_notif   bar hidden
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+rect: pill [151,1808][929,1955] of 1080x2400
+bottom band with a notification: ok pill y=1808-1955 (75%-81% of 2400, measured rect); lock icon not in the uiautomator dump
+== swipe down on the pill (must NOT hide it)
+swipe_down     bar hidden
+FAIL hidden by a swipe down on the pill (bar hidden)
+== notification shade
+shade_cmd_open bar hidden
+  shade: off nodes=12
+shade_cmd_closed bar hidden
+shade_open     bar hidden
+  shade: off nodes=12
+shade_closed   bar hidden
+== quick settings
+qs_open        bar hidden
+qs_closed      bar hidden
+== volume panel
+volume_on      bar hidden
+  volume: (no line)
+  cover: (no line)
+volume_off     bar hidden
+== screensaver (dream)
+dream service: com.android.dreams.basic/.Colors
+after start-dreaming: mWakefulness=Dreaming
+dream_on       bar hidden (dream)
+dream_off      bar back
+== pause from the app side
+paused         bar back
+== unlock (PIN)
+unlocked       bar hidden
+== verdict
+ok   bar still visible after 9 s locked
+ok   pill in the bottom band: pill y=1808-1955 (75%-81% of 2400, measured rect); lock icon not in the uiautomator dump
+ok   pill still in the bottom band with a notification
+ok   placed by SystemUI ids
+warn bar not back after the uiautomator dump (bar hidden)
+ok   no notification posted by the app
+ok   hidden over the screensaver
+ok   back after the screensaver
+ok   hidden with shade open (cmd statusbar)
+warn not back after shade closed via cmd statusbar (bar hidden)
+ok   hidden with shade open (gesture)
+warn not back after shade closed (bar hidden)
+warn hidden with the volume panel, but for another reason (bar hidden)
+warn not back after the volume panel (bar hidden)
+ok   hidden with quick settings open
+warn not back after QS closed (bar hidden)
+ok   gone after unlock

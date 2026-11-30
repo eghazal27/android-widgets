@@ -1,0 +1,16 @@
+18:45:52  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+18:45:52  ids+: device_entry_icon_view,device_entry_icon_fg
+18:45:51  bar shown over lock screen
+18:45:51  place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+18:45:51  shade: off nodes=12
+18:45:51  ids+: keyguard_indication_text_bottom,mobile_type
+18:45:51  ids+: legacy_window_root,notification_panel,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area,mobile_combo,battery
+18:45:51  win: app=false keyguardWin=true leaving=false
+18:45:50  sysui: "Lock screen 06
+45 T-Mobile 3G 100% Charged"
+18:45:49  sysui: "Notification shade."
+18:45:43  using: com.elias.lockbar
+18:45:43  sessions: com.google.android.googlequicksearchbox NONE LOCAL; com.elias.lockbar PLAYING LOCAL; 
+18:45:39  service connected
+18:45:39  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
