@@ -49,11 +49,16 @@ and tune them from the in-app log.
   `typeWindowContentChanged` is added with `setServiceInfo` only while the bar may show
   (awake + locked + session), SystemUI events only, at most one scan per 120 ms, max 600
   nodes, one settle scan 450 ms later, and a 700 ms poll only while the bar is hidden by a scan.
-- Shade / QS / bouncer (`shadeScan`): >= 2 visible toggle nodes (checkable or `Switch`,
-  i.e. QS tiles), or a visible id from `QS_IDS` / `BOUNCER_IDS`. The old pane-title
-  detector (`trackShade`, `shadePane`) is only used when the tree can't be read.
-- Keyguard covered / leaving (`kgLeaving`): an application window appears, or the
-  full-height system window disappears, after the normal state was seen once.
+- Shade / QS / bouncer (`shadeScan`), tightened after build 104 (prefer the bar briefly over
+  the shade to the bar missing from the lock screen): >= 4 toggles (checkable / `Switch` /
+  `qs_tile`) centred in the top 45% of the screen, toggles with lock-screen ids
+  (`NOT_TILE_IDS`: affordance, shortcut, keyguard...) or lower down never count (the two bottom
+  shortcuts, ringer mode + flashlight, are toggles); or a `QS_IDS` node that is wide, >= 32 dp
+  tall and starts in the top 60%; or a `BOUNCER_IDS` container >= 20% of the screen tall, or
+  >= 6 keypad ids (`key0`..`key9`). The old pane-title detector (`trackShade`, `shadePane`)
+  is only used when the tree can't be read.
+- Keyguard covered (`kgLeaving`): an application window covering >= 70% of the screen, after
+  the normal state was seen once. A missing / resized system window no longer counts.
 - Hidden for any of these = "parked": window stays attached, INVISIBLE and
   `FLAG_NOT_TOUCHABLE` (an invisible window otherwise eats taps meant for QS tiles).
 - Avoiding notifications: every visible leaf node (and `ROW_IDS` containers) no taller
@@ -67,7 +72,9 @@ and tune them from the in-app log.
 - AOD: `isAwake()` also requires the display state not to be OFF/DOZE; un-parking fades in (220 ms).
 - "Unlocked by face" with the lock screen still up is still the lock screen: bar stays.
 
-Log lines to ask for: `shade: on (...)/off nodes=N`, `win: app= keyguardWin= leaving=`,
+Log lines to ask for: `shade: on (tiles=5 at 21%:id,... | id=<id> top-bottom% | bouncer ...)/off nodes=N`,
+`toggles ignored: low/keyguard 2 at 93%:id,...`, `win: app= keyguardWin= leaving= (app window covers N% of screen)`,
+`bar hidden (no session|dismissed)`, `dismissed (...) swipe dy=..dp ..ms from y=..%`, `swipe down ignored (too slow)`,
 `avoid: Xdp -> Ydp busy%=...` (occupied bands in % of screen height), `ids+: ...`
 (each SystemUI id once), `bar hidden (shade|keyguard covered)`, `bar back`,
 `no room for the card`, `scan: no SystemUI tree`. `EventLog` keeps 100 lines now.
@@ -75,3 +82,17 @@ Log lines to ask for: `shade: on (...)/off nodes=N`, `win: app= keyguardWin= lea
 Not explained by the recording: the bar disappears at 20.5 s, ~1 s before the home
 screen, and does not come back on the re-lock at 25 s. Looks like the swipe-down
 dismissal (`dismissed (returns when something new plays)`), which survives lock/unlock.
+
+## Build 104: bar vanished ~1 s after appearing and stayed away
+Frame-by-frame, both recordings show a 160 ms fade with a slight rise. Only `hideBar()` animates
+like that; `park()` (shade / keyguard covered) and `removeBar()` (unlock) are instant. So it was
+not the scan: it was the swipe-down dismissal (or, less likely, the session vanishing). The pill
+sat directly on top of the fingerprint / lock icon, so a thumb going for the sensor landed on the
+pill and slid 36 dp down = `dismiss()`; the dismissal then survived lock/unlock until playback
+restarted, hence "never comes back". No log was captured, so this is read from the video + code.
+- Dismiss now needs a flick: >= 64 dp down, within 450 ms of touch-down, twice as vertical as
+  horizontal; slower ones log `swipe down ignored (too slow)`.
+- A dismissal ends at the next unlock (`back: unlocked (dismissal ends with the lock screen)`),
+  besides playback start / track change.
+- The scan heuristics were tightened anyway (above); every hide path now logs its reason.
+- Still open: a plain tap by that thumb expands the card; the zone keeps ~30 dp from the icon.

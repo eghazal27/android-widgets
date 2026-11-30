@@ -87,6 +87,12 @@ public class LockBarService extends AccessibilityService
     /** Just above the lock icon on a Pixel 10, in the empty band under the notifications. */
     static final int DEFAULT_Y_DP = 300;
     private static final long LONG_PRESS_MS = 350;
+    /**
+     * Swipe-down dismissal must be a deliberate flick: this far, this fast. A thumb landing on
+     * the pill on its way to the fingerprint sensor right below it must not dismiss the bar.
+     */
+    private static final int DISMISS_DP = 64;
+    private static final long DISMISS_MS = 450;
 
     private static final int BAR_HEIGHT_DP = 60;
     private static final int MARGIN_DP = 16;
@@ -125,10 +131,17 @@ public class LockBarService extends AccessibilityService
     /** Visible ids that mean quick settings / the shade is expanded. */
     private static final String[] QS_IDS = {
             "quick_settings_panel", "quick_qs_panel", "qs_pager", "qs_footer_actions", "brightness_slider" };
-    /** Visible ids that mean the PIN / pattern / password screen is up. */
+    /** Visible ids that mean the PIN / pattern / password screen is up (only when the node is large). */
     private static final String[] BOUNCER_IDS = {
-            "pinEntry", "lockPatternView", "passwordEntry",
-            "keyguard_pin_view", "keyguard_pattern_view", "keyguard_password_view" };
+            "lockPatternView", "keyguard_pin_view", "keyguard_pattern_view", "keyguard_password_view" };
+    /** Toggles with these ids belong to the plain lock screen (bottom shortcuts), never to QS. */
+    private static final String[] NOT_TILE_IDS = {
+            "affordance", "shortcut", "keyguard", "start_button", "end_button", "lock_icon", "udfps" };
+    /** Quick settings shows a grid of toggles in the top part of the screen. */
+    private static final int MIN_TILES = 4;
+    private static final float TILES_MAX_Y = 0.45f;
+    /** An application window must cover this much of the screen to count as "keyguard covered". */
+    private static final int APP_COVER_PCT = 70;
     /** Containers that count as one obstacle even though they have children. */
     private static final String[] ROW_IDS = {
             "expandableNotificationRow", "notification_row", "notificationShelf", "notification_shelf" };
@@ -140,7 +153,7 @@ public class LockBarService extends AccessibilityService
     private boolean scanValid;
     /** Scan result: shade / quick settings / bouncer is covering the lock screen. */
     private boolean shadeScan;
-    /** Scan result: an app window showed up or the keyguard window went away while still "locked". */
+    /** Scan result: an application window covers most of the screen while still "locked". */
     private boolean kgLeaving;
     private boolean seenClean;
     /** ACTION_USER_PRESENT arrived; stay away until the keyguard state catches up. */
@@ -159,6 +172,7 @@ public class LockBarService extends AccessibilityService
     private String lastCoverLog = "";
     private String lastAvoidLog = "";
     private String lastWinLog = "";
+    private String lastIgnoredLog = "";
     private boolean warnedNoTree;
     private final Set<String> loggedIds = new HashSet<>();
     private boolean listening;
@@ -679,6 +693,11 @@ public class LockBarService extends AccessibilityService
             if (unlocking) { unlocking = false; main.removeCallbacks(clearUnlocking); }
         }
         if (!locked) layoutValid = false;
+        if (!locked && dismissedAt != 0) {
+            // A swipe-down only dismisses the bar for this lock screen, not for good.
+            dismissedAt = 0;
+            EventLog.add(this, "back: unlocked (dismissal ends with the lock screen)");
+        }
         boolean watch = awake && locked && current != null && dismissedAt == 0;
         setContentEvents(watch);
         boolean covered = scanValid ? shadeScan : shadePane;
@@ -699,7 +718,7 @@ public class LockBarService extends AccessibilityService
                 // but invisible and untouchable, so coming back is instant.
                 park(!awake ? "screen off" : kgLeaving ? "keyguard covered" : "shade");
             } else if (!hiding) {
-                hideBar();
+                hideBar(current == null ? "no session" : "dismissed");
             }
         }
         render();
@@ -825,13 +844,19 @@ public class LockBarService extends AccessibilityService
         List<AccessibilityWindowInfo> wins = null;
         try { wins = getWindows(); } catch (RuntimeException ignored) { }
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
-        boolean app = false, big = false;
+        boolean big = false;
+        int appPct = 0;
         boolean winsKnown = wins != null && !wins.isEmpty();
         if (winsKnown) {
             for (AccessibilityWindowInfo w : wins) {
                 if (w == null) continue;
                 int type = w.getType();
-                if (type == AccessibilityWindowInfo.TYPE_APPLICATION) { app = true; continue; }
+                if (type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                    w.getBoundsInScreen(r);
+                    long area = (long) Math.max(0, r.width()) * Math.max(0, r.height());
+                    appPct = Math.max(appPct, (int) (area * 100 / Math.max(1L, (long) sw * sh)));
+                    continue;
+                }
                 if (type != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
                 w.getBoundsInScreen(r);
                 if (r.height() >= sh * 0.6f) big = true;
@@ -847,16 +872,20 @@ public class LockBarService extends AccessibilityService
             if (pkg != null && SYSUI.contentEquals(pkg)) roots.add(root);
         }
 
-        // Keyguard covered (camera, call) or on its way out: an app window appeared, or the
-        // full-screen system window went away. Only trusted after the normal state was seen once.
+        // Keyguard covered (camera, call): an application window covers most of the screen.
+        // Small / partial app windows and a missing or resized system window prove nothing
+        // (unlock is handled by USER_PRESENT + the keyguard poll), so they never hide the bar.
+        // Only trusted after the normal state was seen once.
+        boolean app = appPct >= APP_COVER_PCT;
         if (winsKnown) {
-            if (big && !app) {
-                seenClean = true;
+            if (!app) {
+                if (big) seenClean = true;
                 kgLeaving = false;
             } else if (seenClean) {
                 kgLeaving = true;
             }
-            String win = "app=" + app + " keyguardWin=" + big + " leaving=" + kgLeaving;
+            String win = "app=" + app + " keyguardWin=" + big + " leaving=" + kgLeaving
+                    + (kgLeaving ? " (app window covers " + appPct + "% of screen)" : "");
             if (!win.equals(lastWinLog)) {
                 lastWinLog = win;
                 EventLog.add(this, "win: " + win);
@@ -873,8 +902,10 @@ public class LockBarService extends AccessibilityService
         }
         warnedNoTree = false;
 
-        int nodes = 0, tiles = 0;
+        int nodes = 0, tiles = 0, ignored = 0, keys = 0;
         String qsId = null, bouncerId = null;
+        StringBuilder tileLog = new StringBuilder(), ignoredLog = new StringBuilder();
+        int tilesMaxY = Math.round(sh * TILES_MAX_Y);
         List<int[]> spans = new ArrayList<>();
         List<String> newIds = null;
         int minH = dp(4), maxH = sh / 2;
@@ -887,6 +918,7 @@ public class LockBarService extends AccessibilityService
             int children = n.getChildCount();
             boolean row = false;
             boolean tile = false;
+            boolean notTile = false;
             String id = n.getViewIdResourceName();
             if (id != null) {
                 int slash = id.lastIndexOf('/');
@@ -895,14 +927,36 @@ public class LockBarService extends AccessibilityService
                     if (newIds == null) newIds = new ArrayList<>();
                     newIds.add(id);
                 }
-                if (qsId == null && r.height() > 0 && matches(id, QS_IDS)) qsId = id;
-                if (bouncerId == null && r.height() > 0 && matches(id, BOUNCER_IDS)) bouncerId = id;
+                // A QS container only counts when it is really laid out: wide, not a sliver, up top.
+                if (qsId == null && matches(id, QS_IDS) && r.width() >= sw / 2
+                        && r.height() >= dp(32) && r.top < sh * 0.6f) {
+                    qsId = id + " " + pct(r.top, sh) + "-" + pct(r.bottom, sh) + "%";
+                }
+                // The PIN / pattern / password screen: a large container, not a stray small view.
+                if (bouncerId == null && matches(id, BOUNCER_IDS) && r.width() >= sw / 2
+                        && r.height() >= sh / 5) {
+                    bouncerId = id + " " + pct(r.top, sh) + "-" + pct(r.bottom, sh) + "%";
+                }
+                if (id.length() == 4 && id.startsWith("key") && Character.isDigit(id.charAt(3))) keys++;
                 row = matches(id, ROW_IDS);
                 tile = id.contains("qs_tile") || id.startsWith("tile_");
+                notTile = matches(id, NOT_TILE_IDS);
             }
-            // Quick-settings tiles are toggles; the plain lock screen has none.
+            // Quick-settings tiles are toggles in a grid near the top. The lock screen's own
+            // toggles (bottom shortcuts: ringer mode, flashlight) are low on the screen: ignored.
             CharSequence cls = n.getClassName();
-            if (tile || n.isCheckable() || (cls != null && cls.toString().endsWith(".Switch"))) tiles++;
+            if (tile || n.isCheckable() || (cls != null && cls.toString().endsWith(".Switch"))) {
+                int cy = r.centerY();
+                boolean counts = !notTile && r.height() >= dp(24) && r.width() >= dp(24)
+                        && cy > 0 && cy < tilesMaxY;
+                StringBuilder sb = counts ? tileLog : ignoredLog;
+                if ((counts ? tiles : ignored) < 6) {
+                    if (sb.length() > 0) sb.append(',');
+                    sb.append(pct(cy, sh)).append('%');
+                    if (id != null) sb.append(':').append(id);
+                }
+                if (counts) tiles++; else ignored++;
+            }
             // Drawn things (leaves) and whole notification rows are obstacles; big containers are not.
             if ((children == 0 || row) && r.height() >= minH && r.height() <= maxH
                     && r.width() > 0 && r.right > 0 && r.left < sw && r.bottom > 0 && r.top < sh) {
@@ -927,15 +981,26 @@ public class LockBarService extends AccessibilityService
             if (sb.length() > 0) EventLog.add(this, "ids+: " + sb);
         }
 
-        String why = bouncerId != null ? "bouncer id=" + bouncerId
-                : qsId != null ? "id=" + qsId
-                : tiles >= 2 ? "tiles=" + tiles : null;
-        shadeScan = why != null;
+        // kind = what decided it (logged once per change); detail = the exact evidence.
+        String kind = bouncerId != null ? "bouncer id" : keys >= 6 ? "bouncer keypad"
+                : qsId != null ? "qs id" : tiles >= MIN_TILES ? "tiles" : null;
+        String detail = bouncerId != null ? "bouncer id=" + bouncerId
+                : keys >= 6 ? "bouncer keypad keys=" + keys
+                : qsId != null ? "id=" + qsId + " tiles=" + tiles
+                : "tiles=" + tiles + " at " + tileLog;
+        shadeScan = kind != null;
         scanValid = true;
-        String cover = why == null ? "off" : "on (" + why + ")";
+        String cover = kind == null ? "off" : "on " + kind;
         if (!cover.equals(lastCoverLog)) {
             lastCoverLog = cover;
-            EventLog.add(this, "shade: " + cover + " nodes=" + nodes);
+            EventLog.add(this, "shade: " + (kind == null ? "off" : "on (" + detail + ")") + " nodes=" + nodes);
+        }
+        // Toggles that did not count (too few, too low, lock-screen ids): logged once per set.
+        String ign = (ignored > 0 ? "low/keyguard " + ignored + " at " + ignoredLog : "")
+                + (kind == null && tiles > 0 ? " top " + tiles + " (<" + MIN_TILES + ") at " + tileLog : "");
+        if (!ign.equals(lastIgnoredLog)) {
+            lastIgnoredLog = ign;
+            if (!ign.isEmpty()) EventLog.add(this, "toggles ignored: " + ign.trim());
         }
 
         // The lock-screen layout is only meaningful while nothing covers it.
@@ -944,6 +1009,10 @@ public class LockBarService extends AccessibilityService
             scanScreenH = sh;
             layoutValid = true;
         }
+    }
+
+    private static int pct(int v, int of) {
+        return of <= 0 ? 0 : v * 100 / of;
     }
 
     private static boolean matches(String id, String[] candidates) {
@@ -974,18 +1043,20 @@ public class LockBarService extends AccessibilityService
      * The only part of the lock screen the bar may use: below the clock / date / weather /
      * notifications and above the lock icon / bottom shortcuts. [top, bottom] in screen px.
      * Never above 28% of the screen (clock + date + weather live there on a Pixel), never
-     * below 68% (lock icon), whatever the scan says.
+     * below 63% (lock icon / fingerprint sensor sits at ~69%), whatever the scan says.
      */
     private int[] zone() {
         int sh = screenH();
         int top = Math.round(sh * 0.28f);
-        int bottom = Math.round(sh * 0.68f);
+        // Keep well clear of the lock icon: it is also the fingerprint sensor, and a thumb
+        // heading for it used to land on the bar (build 104: accidental swipe-down dismiss).
+        int bottom = Math.round(sh * 0.63f);
         if (layoutValid && occ.length > 0 && scanScreenH > 0) {
             int split = Math.round(sh * 0.66f);
             for (int i = 0; i + 1 < occ.length; i += 2) {
                 int t = occ[i], b = occ[i + 1];
                 if (t < split) top = Math.max(top, b);   // clock, date, notifications
-                else bottom = Math.min(bottom, t);       // lock icon, shortcuts
+                else bottom = Math.min(bottom, t - dp(24)); // lock icon / sensor, shortcuts
             }
         }
         int gap = dp(8);
@@ -1288,11 +1359,11 @@ public class LockBarService extends AccessibilityService
                 .start();
     }
 
-    private void hideBar() {
+    private void hideBar(String why) {
         if (bar == null || hiding) return;
         hiding = true;
         main.removeCallbacks(tick);
-        EventLog.add(this, "bar hidden");
+        EventLog.add(this, "bar hidden (" + why + ")");
         final View leaving = bar;
         pill.animate().cancel();
         pill.animate().alpha(0f).translationY(-dp(6)).scaleX(0.97f).scaleY(0.97f)
@@ -1391,10 +1462,21 @@ public class LockBarService extends AccessibilityService
                             }
                             // Vertical swipe: up expands; down collapses, or dismisses when collapsed.
                             if (!swiped && Math.abs(dy) > dp(36) && Math.abs(dy) > Math.abs(dx) * 1.5f) {
-                                swiped = true;
-                                if (dy < 0) { if (!expanded) setExpanded(true, true); }
-                                else if (expanded) setExpanded(false, true);
-                                else dismiss();
+                                if (dy < 0) {
+                                    swiped = true;
+                                    if (!expanded) setExpanded(true, true);
+                                } else if (expanded) {
+                                    swiped = true;
+                                    setExpanded(false, true);
+                                } else if (dy > dp(DISMISS_DP) && dy > Math.abs(dx) * 2f) {
+                                    // Collapsed + down = dismiss, but only for a quick, long flick.
+                                    swiped = true;
+                                    long ms = e.getEventTime() - e.getDownTime();
+                                    String how = "swipe dy=" + pxToDp(Math.round(dy)) + "dp " + ms + "ms from y="
+                                            + Math.round(downRawY * 100 / screenH()) + "%";
+                                    if (ms <= DISMISS_MS) dismiss(how);
+                                    else EventLog.add(LockBarService.this, "swipe down ignored (too slow): " + how);
+                                }
                             }
                             return true;
                         }
@@ -1687,11 +1769,11 @@ public class LockBarService extends AccessibilityService
     }
 
     /** Swipe down on the collapsed bar: hide until something starts playing or the track changes. */
-    private void dismiss() {
+    private void dismiss(String how) {
         dismissedAt = SystemClock.elapsedRealtime();
-        EventLog.add(this, "dismissed (returns when something new plays)");
+        EventLog.add(this, "dismissed (returns when something new plays) " + how);
         if (pill != null) pill.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
-        hideBar();
+        hideBar("dismissed");
     }
 
     /** Three little bars that dance while audio plays (not audio-reactive: that needs mic permission). */
