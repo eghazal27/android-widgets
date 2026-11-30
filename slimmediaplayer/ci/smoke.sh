@@ -162,6 +162,9 @@ band2=$(band_check "$rectl" "$place" "")
 note "bottom band with a notification: $band2"
 
 note "== swipe down on the pill (must NOT hide it)"
+# uiautomator dumps make Android unbind/rebind accessibility services; wait until the bar is back and settled.
+for i in $(seq 1 15); do case "$(barstate)" in "bar shown"*|"bar back"*) break;; esac; sleep 1; done
+sleep 3
 rect=$(eventlog | grep -m1 -oE 'rect: pill \[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | tr '\n' ' ')
 if [ -n "$rect" ]; then
   set -- $rect; px=$(( ($1 + $3) / 2 )); py=$(( ($2 + $4) / 2 ))
