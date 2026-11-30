@@ -16,6 +16,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      build_number: ${{ steps.bn.outputs.build_number }}
     steps:
       - uses: actions/checkout@v5
 
@@ -34,7 +36,10 @@ jobs:
       # Build number = run number + 100. The workflow was renamed (lockbar -> slimmediaplayer),
       # which restarted run numbers at 1; the offset keeps versionCode above the old builds (<= 9).
       - name: Set build number
-        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+        id: bn
+        run: |
+          echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+          echo "build_number=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_OUTPUT"
 
       - name: Build debug APK
         run: gradle -p slimmediaplayer assembleDebug --no-daemon --stacktrace
@@ -47,15 +52,61 @@ jobs:
           name: slimmediaplayer-apk
           path: lockbar.apk
 
+  # Emulator smoke test: a build is only published if this passes (see slimmediaplayer/ci/smoke.sh).
+  smoke-test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: slimmediaplayer-apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash slimmediaplayer/ci/smoke.sh lockbar.apk
+
+      - name: Upload smoke results
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: smoke-out
+          path: smoke-out/
+
+  publish:
+    needs: [build, smoke-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: slimmediaplayer-apk
+
       # One stable download link for the phone: always replaced by the latest build.
       # Tag "lockbar-latest" and asset "lockbar.apk" keep their original names on purpose:
       # already-installed builds look for exactly these in the in-app updater.
       - name: Publish "lockbar-latest" release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_NUMBER: ${{ needs.build.outputs.build_number }}
         run: |
           gh release delete lockbar-latest --yes --cleanup-tag || true
           gh release create lockbar-latest lockbar.apk \
             --title "SlimMediaPlayer build ${BUILD_NUMBER}" \
-            --notes "versionCode=${BUILD_NUMBER} · built from ${GITHUB_SHA::7}. Install once from this page; after that use 'Check for updates' in the app." \
+            --notes "versionCode=${BUILD_NUMBER} · built from ${GITHUB_SHA::7}, emulator smoke test passed. Install once from this page; after that use 'Check for updates' in the app." \
             --prerelease
