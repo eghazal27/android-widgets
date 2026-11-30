@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.elias.lockbar'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.elias.lockbar'
+        minSdk 33
+        targetSdk 36
+        versionCode 1
+        versionName '0.1-spike'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+// No dependencies on purpose: plain framework APIs only, so the spike builds fast.
