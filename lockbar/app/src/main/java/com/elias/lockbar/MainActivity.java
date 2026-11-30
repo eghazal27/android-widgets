@@ -1,57 +1,96 @@
 package com.elias.lockbar;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.graphics.Typeface;
-import android.widget.Button;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
-/** Setup screen: permission shortcuts, status, and the bar's vertical position. */
+/** Setup screen: permission shortcuts, status, the bar's vertical position and the event log. */
 public class MainActivity extends Activity {
 
-    private TextView status;
+    private static final int BG = 0xFF101114;
+    private static final int CARD = 0xFF1D1F25;
+    private static final int ACCENT = 0xFFD7E3FF;
+    private static final int ON_ACCENT = 0xFF111C2E;
+    private static final int TEXT = 0xFFE6E6EA;
+    private static final int TEXT_DIM = 0xFF9A9CA5;
+    private static final int OK = 0xFF7BDC8C;
+    private static final int BAD = 0xFFFF8A80;
+
+    private TextView notifStatus;
+    private TextView a11yStatus;
     private TextView yLabel;
     private TextView log;
     private SharedPreferences prefs;
     private final SharedPreferences.OnSharedPreferenceChangeListener logListener =
-            (p, key) -> { if (EventLog.KEY.equals(key)) runOnUiThread(this::showLog); };
+            (p, key) -> { if (key == null || EventLog.KEY.equals(key)) runOnUiThread(this::showLog); };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        prefs = getSharedPreferences(LockBarService.PREFS, MODE_PRIVATE);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad * 3, pad, pad);
+        root.setPadding(dp(20), dp(24), dp(20), dp(32));
 
-        status = new TextView(this);
-        status.setTextSize(16);
-        root.addView(status);
+        TextView header = new TextView(this);
+        header.setText("LockBar");
+        header.setTextColor(TEXT);
+        header.setTextSize(30);
+        header.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        root.addView(header);
 
-        root.addView(button("1. Grant notification access",
+        TextView tagline = label("A slim media bar for the lock screen", TEXT_DIM, 14);
+        root.addView(tagline);
+
+        // ---- Setup
+        root.addView(heading("Setup"));
+        LinearLayout setup = card();
+        notifStatus = label("", TEXT, 15);
+        setup.addView(notifStatus);
+        a11yStatus = label("", TEXT, 15);
+        a11yStatus.setPadding(0, dp(6), 0, dp(10));
+        setup.addView(a11yStatus);
+        setup.addView(button("1. Grant notification access", true,
                 new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        root.addView(button("2. Turn on LockBar in Accessibility",
+        setup.addView(button("2. Turn on LockBar in Accessibility", true,
                 new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        root.addView(button("If blocked: App info > ⋮ > Allow restricted settings",
+        setup.addView(button("If blocked: App info > ⋮ > Allow restricted settings", false,
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:" + getPackageName()))));
+        root.addView(setup);
 
-        prefs = getSharedPreferences(LockBarService.PREFS, MODE_PRIVATE);
-        yLabel = new TextView(this);
-        yLabel.setPadding(0, pad, 0, 0);
-        root.addView(yLabel);
-
+        // ---- Position
+        root.addView(heading("Position"));
+        LinearLayout position = card();
+        yLabel = label("", TEXT, 15);
+        position.addView(yLabel);
         SeekBar y = new SeekBar(this);
         y.setMax(700);
         y.setProgress(prefs.getInt(LockBarService.KEY_Y_DP, LockBarService.DEFAULT_Y_DP));
+        y.setProgressTintList(ColorStateList.valueOf(ACCENT));
+        y.setThumbTintList(ColorStateList.valueOf(ACCENT));
+        y.setPadding(dp(8), dp(14), dp(8), dp(6));
         setYLabel(y.getProgress());
         y.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int v, boolean fromUser) {
@@ -61,44 +100,58 @@ public class MainActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar s) { }
             @Override public void onStopTrackingTouch(SeekBar s) { }
         });
-        root.addView(y);
+        position.addView(y);
+        position.addView(label("Applies live if the bar is showing.", TEXT_DIM, 13));
+        root.addView(position);
 
-        TextView hint = new TextView(this);
-        hint.setPadding(0, pad, 0, 0);
-        hint.setText("Test: play something, lock the phone, wake it, tap pause on the slim bar. "
+        // ---- Test
+        root.addView(heading("How to test"));
+        LinearLayout test = card();
+        test.addView(label("Play something, lock the phone, wake it, tap pause on the slim bar. "
                 + "Then repeat while casting. Come back here and read the log: "
-                + "'TAP ... locked=true' means touches work on the lock screen.");
-        root.addView(hint);
+                + "'TAP ... locked=true' means touches work on the lock screen.", TEXT, 14));
+        root.addView(test);
 
-        Button clear = new Button(this);
-        clear.setText("Clear log");
-        clear.setAllCaps(false);
-        clear.setOnClickListener(v -> EventLog.clear(this));
-        root.addView(clear);
-
+        // ---- Log
+        root.addView(heading("Event log"));
+        LinearLayout logCard = card();
         log = new TextView(this);
         log.setTypeface(Typeface.MONOSPACE);
         log.setTextSize(12);
+        log.setTextColor(TEXT);
+        log.setLineSpacing(dp(2), 1f);
         log.setTextIsSelectable(true);
-        root.addView(log);
+        logCard.addView(log);
+        TextView clear = button("Clear log", false, null);
+        clear.setOnClickListener(v -> { EventLog.clear(this); showLog(); });
+        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clearLp.topMargin = dp(12);
+        clearLp.gravity = Gravity.END;
+        logCard.addView(clear, clearLp);
+        root.addView(logCard);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(BG);
+        scroll.setClipToPadding(false);
         scroll.addView(root);
+        // targetSdk 36 is always edge-to-edge: keep content clear of the system bars.
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
         setContentView(scroll);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        String pkg = getPackageName();
-        String listeners = Settings.Secure.getString(getContentResolver(),
-                "enabled_notification_listeners");
-        String a11y = Settings.Secure.getString(getContentResolver(),
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-        boolean notif = listeners != null && listeners.contains(pkg);
-        boolean acc = a11y != null && a11y.contains(pkg);
-        status.setText("Notification access: " + (notif ? "ON" : "off")
-                + "\nAccessibility service: " + (acc ? "ON" : "off"));
+        boolean notif = isEnabled("enabled_notification_listeners", MediaListener.class);
+        boolean acc = isEnabled(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, LockBarService.class);
+        notifStatus.setText(statusLine(notif, "Notification access"));
+        a11yStatus.setText(statusLine(acc, "Accessibility service"));
         prefs.registerOnSharedPreferenceChangeListener(logListener);
         showLog();
     }
@@ -109,19 +162,97 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    /** True if this app's component is in the given colon-separated secure setting. */
+    private boolean isEnabled(String setting, Class<?> service) {
+        String value;
+        try {
+            value = Settings.Secure.getString(getContentResolver(), setting);
+        } catch (RuntimeException e) {
+            return false;
+        }
+        if (value == null) return false;
+        ComponentName cn = new ComponentName(this, service);
+        for (String entry : value.split(":")) {
+            if (entry.equals(cn.flattenToString()) || entry.equals(cn.flattenToShortString())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private CharSequence statusLine(boolean on, String what) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(on ? "✓" : "✗");
+        sb.setSpan(new ForegroundColorSpan(on ? OK : BAD), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.append("  ").append(what).append(on ? ": on" : ": off");
+        return sb;
+    }
+
     private void showLog() {
         log.setText(EventLog.read(this));
     }
 
-    private Button button(String label, Intent intent) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setOnClickListener(v -> startActivity(intent));
+    private TextView heading(String text) {
+        TextView t = label(text.toUpperCase(), ACCENT, 12);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setLetterSpacing(0.1f);
+        t.setPadding(dp(4), dp(24), 0, dp(8));
+        return t;
+    }
+
+    private TextView label(String text, int color, int sp) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(color);
+        t.setTextSize(sp);
+        return t;
+    }
+
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(CARD);
+        bg.setCornerRadius(dp(24));
+        c.setBackground(bg);
+        return c;
+    }
+
+    /** Pill button; filled = primary action, otherwise a quiet tonal one. */
+    private TextView button(String text, boolean filled, Intent intent) {
+        TextView b = label(text, filled ? ON_ACCENT : TEXT, 14);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(18), dp(12), dp(18), dp(12));
+        b.setMinHeight(dp(48));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(filled ? ACCENT : 0xFF2C2F38);
+        shape.setCornerRadius(dp(24));
+        b.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(filled ? 0x33000000 : 0x33FFFFFF), shape, null));
+        b.setClickable(true);
+        b.setFocusable(true);
+        if (intent != null) {
+            b.setOnClickListener(v -> {
+                try {
+                    startActivity(intent);
+                } catch (RuntimeException e) {
+                    Toast.makeText(this, "Could not open that settings screen", Toast.LENGTH_SHORT).show();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(8);
+            b.setLayoutParams(lp);
+        }
         return b;
     }
 
     private void setYLabel(int v) {
         yLabel.setText("Bar position from top: " + v + " dp");
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 }

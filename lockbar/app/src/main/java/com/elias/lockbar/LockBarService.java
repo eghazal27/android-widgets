@@ -1,6 +1,7 @@
 package com.elias.lockbar;
 
 import android.accessibilityservice.AccessibilityService;
+import android.animation.ValueAnimator;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -8,35 +9,59 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Outline;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.TransitionDrawable;
+import android.hardware.display.DisplayManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
 import android.util.TypedValue;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
-import android.widget.ImageButton;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+import android.view.animation.PathInterpolator;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * Spike: draws a slim media bar (title + prev / play-pause / next) over the
+ * Draws a slim media bar (art + title/artist + prev / play-pause / next) over the
  * lock screen using an accessibility overlay window. Shown only while the
- * keyguard is up and some app has an active media session.
+ * keyguard is up, the screen is awake and some app has an active media session.
  *
- * The two questions this spike answers (watch Logcat, tag "LockBar"):
+ * The two questions the spike answers (in-app event log, or Logcat tag "LockBar"):
  *   1. Do taps on the bar reach us while the phone is locked?
  *   2. Do transport controls work for a cast session?
  */
@@ -48,36 +73,150 @@ public class LockBarService extends AccessibilityService
     static final String KEY_Y_DP = "y_dp";
     static final int DEFAULT_Y_DP = 240;
 
+    private static final int BAR_HEIGHT_DP = 60;
+    private static final int MARGIN_DP = 16;
+    /** Transparent room above/below the pill so the slide-in is not clipped by the window. */
+    private static final int PAD_V_DP = 8;
+    private static final int ART_DP = 40;
+    private static final long TICK_MS = 500;
+
+    private static final int NEUTRAL_ACCENT = 0xFFD7E3FF;
+    private static final int NEUTRAL_ON_ACCENT = 0xFF111C2E;
+    private static final int NEUTRAL_TINT = 0xCC1C1C1E;
+
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private WindowManager wm;
     private KeyguardManager km;
+    private PowerManager pm;
+    private DisplayManager dm;
     private MediaSessionManager msm;
     private ComponentName listener;
     private SharedPreferences prefs;
 
-    private MediaController controller;
-    private final java.util.List<MediaController> watched = new java.util.ArrayList<>();
-    private String lastSummary = "";
-    private View bar;
-    private TextView title;
-    private ImageButton playPause;
+    private boolean connected;
+    private boolean listening;
+    private boolean warnedNoAccess;
+    private int lastDisplayState = Display.STATE_UNKNOWN;
 
-    // Registered on EVERY active session, so we notice when another app starts playing.
-    private final MediaController.Callback controllerCallback = new MediaController.Callback() {
-        @Override public void onPlaybackStateChanged(PlaybackState state) { repick(); }
-        @Override public void onMetadataChanged(MediaMetadata metadata) { render(); }
-        @Override public void onSessionDestroyed() { reloadSessions(); }
-    };
+    private final List<Watch> watched = new ArrayList<>();
+    private Watch current;
+    private String lastSummary = "";
+
+    // Overlay views; all null while the bar is not attached.
+    private View bar;
+    private View pill;
+    private GradientDrawable pillBg;
+    private ImageView art;
+    private View texts;
+    private TextView title;
+    private TextView subtitle;
+    private ImageView playPause;
+    private GradientDrawable playBg;
+    private ProgressLine progress;
+    private boolean hiding;
+
+    // What the views currently show, so repeated callbacks don't re-animate.
+    private String metaSig;
+    private String pendingTitle;
+    private String pendingSub;
+    private boolean artDone;
+    private MediaMetadata artSource;
+    private String artPkg;
+    private int artKey;
+    private int shownPlaying = -1;
+    private long duration;
+    private int curAccent = NEUTRAL_ACCENT;
+    private int curOnAccent = NEUTRAL_ON_ACCENT;
+    private int curTint = NEUTRAL_TINT;
+    private ValueAnimator colorAnim;
+    private ValueAnimator shapeAnim;
+
+    /** One per active session, so we notice when another app starts playing. */
+    private final class Watch extends MediaController.Callback {
+        final MediaController c;
+        final String pkg;
+        PlaybackState state;
+        MediaMetadata md;
+        String type = "?";
+        String label;
+
+        Watch(MediaController c) {
+            this.c = c;
+            this.pkg = c.getPackageName();
+        }
+
+        void load() {
+            try {
+                state = c.getPlaybackState();
+                md = c.getMetadata();
+                type = playbackType(c.getPlaybackInfo());
+            } catch (RuntimeException e) {
+                Log.w(TAG, "session read failed: " + e);
+            }
+        }
+
+        int st() {
+            return state == null ? PlaybackState.STATE_NONE : state.getState();
+        }
+
+        @Override public void onPlaybackStateChanged(PlaybackState s) {
+            state = s;
+            repick();
+        }
+
+        @Override public void onMetadataChanged(MediaMetadata m) {
+            boolean had = md != null;
+            md = m;
+            if (had != (m != null)) repick();
+            else if (this == current) render();
+        }
+
+        @Override public void onAudioInfoChanged(MediaController.PlaybackInfo info) {
+            type = playbackType(info);
+            repick();
+        }
+
+        @Override public void onSessionDestroyed() {
+            // Don't unregister callbacks from inside a callback.
+            main.post(reload);
+        }
+    }
+
+    private final Runnable reload = this::reloadSessions;
+    private final Runnable recheck = this::refresh;
+    private final Runnable tick = this::updateProgress;
 
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener =
             controllers -> { watch(controllers); repick(); };
 
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            Log.d(TAG, "screen event: " + intent.getAction());
-            // Keyguard state settles a moment after the broadcast.
-            main.postDelayed(LockBarService.this::repick, 250);
+            String action = intent.getAction();
+            Log.d(TAG, "screen event: " + action);
+            if (!connected) return;
+            if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                // Also retries after notification access was granted late, and
+                // resyncs in case a session callback was missed while dozing.
+                reloadSessions();
+            } else {
+                refresh();
+            }
+            scheduleRechecks();
+        }
+    };
+
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int displayId) { }
+        @Override public void onDisplayRemoved(int displayId) { }
+        @Override public void onDisplayChanged(int displayId) {
+            if (displayId != Display.DEFAULT_DISPLAY || dm == null) return;
+            Display d = dm.getDisplay(Display.DEFAULT_DISPLAY);
+            int state = d == null ? Display.STATE_UNKNOWN : d.getState();
+            if (state == lastDisplayState) return;
+            lastDisplayState = state;
+            // Usually arrives before the SCREEN_ON/OFF broadcast.
+            refresh();
         }
     };
 
@@ -85,24 +224,24 @@ public class LockBarService extends AccessibilityService
 
     @Override
     protected void onServiceConnected() {
+        teardown();
         wm = getSystemService(WindowManager.class);
         km = getSystemService(KeyguardManager.class);
+        pm = getSystemService(PowerManager.class);
+        dm = getSystemService(DisplayManager.class);
         msm = getSystemService(MediaSessionManager.class);
         listener = new ComponentName(this, MediaListener.class);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         prefs.registerOnSharedPreferenceChangeListener(this);
+        connected = true;
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screenReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        if (dm != null) dm.registerDisplayListener(displayListener, main);
 
-        try {
-            msm.addOnActiveSessionsChangedListener(sessionsListener, listener);
-        } catch (SecurityException e) {
-            EventLog.add(this, "ERROR no notification access - grant it in LockBar");
-        }
         reloadSessions();
         EventLog.add(this, "service connected");
     }
@@ -110,87 +249,174 @@ public class LockBarService extends AccessibilityService
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         // Catches lock/unlock transitions that don't turn the screen on/off.
-        refresh();
+        if (!connected) return;
+        if (!listening) reloadSessions();
+        else refresh();
     }
 
     @Override public void onInterrupt() { }
 
     @Override
+    public boolean onUnbind(Intent intent) {
+        teardown();
+        return super.onUnbind(intent);
+    }
+
+    @Override
     public void onDestroy() {
+        teardown();
+        super.onDestroy();
+    }
+
+    /** Idempotent: releases every registration and the overlay window. */
+    private void teardown() {
+        if (!connected) return;
+        connected = false;
+        main.removeCallbacksAndMessages(null);
         try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
+        try { dm.unregisterDisplayListener(displayListener); } catch (Exception ignored) { }
         try { msm.removeOnActiveSessionsChangedListener(sessionsListener); } catch (Exception ignored) { }
+        listening = false;
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this);
         watch(null);
-        controller = null;
-        hideBar();
-        super.onDestroy();
+        current = null;
+        removeBar();
     }
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-        if (KEY_Y_DP.equals(key) && bar != null) {
+        if (KEY_Y_DP.equals(key)) relayoutBar();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        relayoutBar();
+    }
+
+    private void relayoutBar() {
+        if (bar == null) return;
+        try {
             WindowManager.LayoutParams lp = (WindowManager.LayoutParams) bar.getLayoutParams();
-            lp.y = dp(p.getInt(KEY_Y_DP, DEFAULT_Y_DP));
+            lp.width = barWidth();
+            lp.y = barY();
             wm.updateViewLayout(bar, lp);
+        } catch (Exception e) {
+            Log.w(TAG, "relayout failed: " + e);
         }
+    }
+
+    private void scheduleRechecks() {
+        // Keyguard state settles a moment after the broadcast.
+        main.removeCallbacks(recheck);
+        main.postDelayed(recheck, 250);
+        main.postDelayed(recheck, 1000);
     }
 
     // ---------------------------------------------------------------- sessions
 
     private void reloadSessions() {
+        if (!connected) return;
         try {
+            if (!listening) {
+                msm.addOnActiveSessionsChangedListener(sessionsListener, listener, main);
+                listening = true;
+                if (warnedNoAccess) EventLog.add(this, "notification access OK");
+                warnedNoAccess = false;
+            }
             watch(msm.getActiveSessions(listener));
         } catch (SecurityException e) {
+            // Not granted yet, or revoked while running. Retried on screen-on / window events.
+            if (listening) {
+                try { msm.removeOnActiveSessionsChangedListener(sessionsListener); } catch (Exception ignored) { }
+            }
+            listening = false;
+            if (!warnedNoAccess) {
+                warnedNoAccess = true;
+                EventLog.add(this, "ERROR no notification access - grant it in LockBar");
+            }
             watch(null);
         }
         repick();
     }
 
     private void watch(List<MediaController> controllers) {
-        for (MediaController c : watched) c.unregisterCallback(controllerCallback);
+        for (Watch w : watched) {
+            try { w.c.unregisterCallback(w); } catch (RuntimeException ignored) { }
+        }
         watched.clear();
-        if (controllers != null) {
-            for (MediaController c : controllers) {
-                c.registerCallback(controllerCallback, main);
-                watched.add(c);
+        if (controllers == null) return;
+        for (MediaController c : controllers) {
+            if (c == null) continue;
+            Watch w = new Watch(c);
+            try {
+                c.registerCallback(w, main);
+            } catch (RuntimeException e) {
+                continue;
             }
+            w.load();
+            watched.add(w);
         }
     }
 
     /**
-     * Prefer a session that is playing (or about to), then a paused one with metadata,
-     * then anything. Sessions come most-recent-first from the system.
+     * Prefer a session that is playing, then one about to play, then a paused one,
+     * then one with metadata, then anything. Sessions come most-recent-first from
+     * the system; on a tie we stay with the session already shown so pausing does
+     * not make the bar jump to another app.
      */
     private void repick() {
-        MediaController best = null;
+        if (!connected) return;
+        Watch best = null;
+        Watch same = null;
         int bestScore = -1;
         StringBuilder summary = new StringBuilder();
-        for (MediaController c : watched) {
-            int st = stateOf(c);
-            summary.append(c.getPackageName()).append(' ').append(stateName(st))
-                    .append(' ').append(playbackType(c)).append("; ");
-            int score;
-            if (st == PlaybackState.STATE_PLAYING) score = 3;
-            else if (st == PlaybackState.STATE_BUFFERING || st == PlaybackState.STATE_CONNECTING) score = 2;
-            else if (c.getMetadata() != null) score = 1;
-            else score = 0;
-            if (score > bestScore) { best = c; bestScore = score; }
+        for (Watch w : watched) {
+            summary.append(w.pkg).append(' ').append(stateName(w.st()))
+                    .append(' ').append(w.type).append("; ");
+            int score = score(w);
+            if (score > bestScore) { best = w; bestScore = score; }
+            if (same == null && current != null && sameSession(w, current)) same = w;
         }
+        if (same != null && score(same) == bestScore) best = same;
+
         String sum = summary.length() == 0 ? "none" : summary.toString();
         if (!sum.equals(lastSummary)) {
             lastSummary = sum;
             EventLog.add(this, "sessions: " + sum);
         }
-        if (best != controller) {
-            controller = best;
-            if (controller != null) EventLog.add(this, "using: " + controller.getPackageName());
-        }
+        boolean switched = best != null && (current == null || !sameSession(best, current));
+        current = best;
+        if (switched) EventLog.add(this, "using: " + best.pkg);
         refresh();
     }
 
-    private static int stateOf(MediaController c) {
-        PlaybackState s = c.getPlaybackState();
-        return s == null ? PlaybackState.STATE_NONE : s.getState();
+    private static int score(Watch w) {
+        switch (w.st()) {
+            case PlaybackState.STATE_PLAYING:
+                return 4;
+            case PlaybackState.STATE_BUFFERING:
+            case PlaybackState.STATE_CONNECTING:
+            case PlaybackState.STATE_FAST_FORWARDING:
+            case PlaybackState.STATE_REWINDING:
+            case PlaybackState.STATE_SKIPPING_TO_NEXT:
+            case PlaybackState.STATE_SKIPPING_TO_PREVIOUS:
+            case PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM:
+                return 3;
+            case PlaybackState.STATE_PAUSED:
+                return w.md != null ? 2 : 1;
+            default:
+                return w.md != null ? 1 : 0;
+        }
+    }
+
+    private static boolean sameSession(Watch a, Watch b) {
+        return a == b || a.c.getSessionToken().equals(b.c.getSessionToken());
+    }
+
+    private static boolean playingLike(int st) {
+        return st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
+                || st == PlaybackState.STATE_CONNECTING;
     }
 
     private static String stateName(int st) {
@@ -200,22 +426,25 @@ public class LockBarService extends AccessibilityService
             case PlaybackState.STATE_BUFFERING: return "BUFFERING";
             case PlaybackState.STATE_CONNECTING: return "CONNECTING";
             case PlaybackState.STATE_STOPPED: return "STOPPED";
+            case PlaybackState.STATE_ERROR: return "ERROR";
             case PlaybackState.STATE_NONE: return "NONE";
             default: return "state" + st;
         }
     }
 
-    private String appLabel(String pkg) {
-        try {
-            return getPackageManager().getApplicationLabel(
-                    getPackageManager().getApplicationInfo(pkg, 0)).toString();
-        } catch (Exception e) {
-            return pkg;
+    private String appLabel(Watch w) {
+        if (w.label == null) {
+            try {
+                w.label = getPackageManager().getApplicationLabel(
+                        getPackageManager().getApplicationInfo(w.pkg, 0)).toString();
+            } catch (Exception e) {
+                w.label = w.pkg;
+            }
         }
+        return w.label;
     }
 
-    private static String playbackType(MediaController c) {
-        MediaController.PlaybackInfo info = c.getPlaybackInfo();
+    private static String playbackType(MediaController.PlaybackInfo info) {
         if (info == null) return "?";
         return info.getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
                 ? "REMOTE/cast" : "LOCAL";
@@ -224,106 +453,593 @@ public class LockBarService extends AccessibilityService
     // ---------------------------------------------------------------- overlay
 
     private void refresh() {
-        if (km == null) return;
-        boolean show = km.isKeyguardLocked() && controller != null;
-        if (show && bar == null) showBar();
-        else if (!show && bar != null) hideBar();
+        if (!connected || km == null) return;
+        boolean awake = pm == null || pm.isInteractive();
+        boolean show = awake && current != null && km.isKeyguardLocked();
+        if (show) {
+            if (bar == null) showBar();
+            else if (hiding) reveal();
+        } else if (bar != null) {
+            // Screen off / AOD: drop the window at once, nothing to animate for.
+            if (!awake) removeBar();
+            else if (!hiding) hideBar();
+        }
         render();
     }
 
+    private int barWidth() {
+        int screen;
+        try {
+            screen = wm.getCurrentWindowMetrics().getBounds().width();
+        } catch (RuntimeException e) {
+            screen = getResources().getDisplayMetrics().widthPixels;
+        }
+        return Math.max(dp(200), screen - 2 * dp(MARGIN_DP));
+    }
+
+    private int barY() {
+        // KEY_Y_DP is where the visible pill starts; the window starts PAD_V_DP above it.
+        return Math.max(0, dp(prefs.getInt(KEY_Y_DP, DEFAULT_Y_DP)) - dp(PAD_V_DP));
+    }
+
     private void showBar() {
+        FrameLayout root = new FrameLayout(this);
+        root.setPadding(0, dp(PAD_V_DP), 0, dp(PAD_V_DP));
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
+
+        // Glass pill: translucent dark tint (hue follows the artwork) + hairline light stroke.
+        // No real blur: an overlay view has no public shape-aware background-blur API.
+        FrameLayout p = new FrameLayout(this);
+        pillBg = new GradientDrawable();
+        pillBg.setCornerRadius(dp(22));
+        pillBg.setColor(curTint);
+        pillBg.setStroke(dp(1), 0x30FFFFFF);
+        p.setBackground(pillBg);
+        p.setClipToOutline(true);
+        root.addView(p, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(BAR_HEIGHT_DP)));
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(4), dp(6), dp(4));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xCC1C1C1E);
-        bg.setCornerRadius(dp(28));
-        row.setBackground(bg);
+        row.setPadding(dp(10), 0, dp(8), 0);
+        p.addView(row, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        art = new ImageView(this);
+        art.setScaleType(ImageView.ScaleType.FIT_XY);
+        final float artRadius = dp(12);
+        art.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), artRadius);
+            }
+        });
+        art.setClipToOutline(true);
+        row.addView(art, new LinearLayout.LayoutParams(dp(ART_DP), dp(ART_DP)));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        colLp.setMarginStart(dp(12));
+        colLp.setMarginEnd(dp(6));
+        row.addView(col, colLp);
 
         title = new TextView(this);
         title.setTextColor(Color.WHITE);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setIncludeFontPadding(false);
         title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        title.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        title.setMarqueeRepeatLimit(-1);
+        title.setSelected(true); // marquee runs only on a selected/focused view
+        col.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        row.addView(button(android.R.drawable.ic_media_previous, "prev",
-                () -> controller.getTransportControls().skipToPrevious()));
-        playPause = button(android.R.drawable.ic_media_play, "play/pause", () -> {
-            PlaybackState s = controller.getPlaybackState();
-            if (s != null && s.getState() == PlaybackState.STATE_PLAYING) {
-                controller.getTransportControls().pause();
-            } else {
-                controller.getTransportControls().play();
-            }
+        subtitle = new TextView(this);
+        subtitle.setTextColor(0xB3FFFFFF);
+        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        subtitle.setIncludeFontPadding(false);
+        subtitle.setSingleLine(true);
+        subtitle.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(3);
+        col.addView(subtitle, subLp);
+
+        row.addView(button(R.drawable.ic_prev, "prev", "Previous", false,
+                w -> w.c.getTransportControls().skipToPrevious()),
+                new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        playPause = button(R.drawable.ic_play, "play/pause", "Play", true, w -> {
+            if (playingLike(w.st())) w.c.getTransportControls().pause();
+            else w.c.getTransportControls().play();
         });
-        row.addView(playPause);
-        row.addView(button(android.R.drawable.ic_media_next, "next",
-                () -> controller.getTransportControls().skipToNext()));
+        LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        playLp.setMarginStart(dp(2));
+        playLp.setMarginEnd(dp(2));
+        row.addView(playPause, playLp);
 
-        int width = getResources().getDisplayMetrics().widthPixels - 2 * dp(16);
+        row.addView(button(R.drawable.ic_next, "next", "Next", false,
+                w -> w.c.getTransportControls().skipToNext()),
+                new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        progress = new ProgressLine(this);
+        progress.setColor(curAccent);
+        progress.setVisibility(View.INVISIBLE);
+        p.addView(progress, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(3), Gravity.BOTTOM));
+
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                width,
+                barWidth(),
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        lp.y = dp(prefs.getInt(KEY_Y_DP, DEFAULT_Y_DP));
+        lp.y = barY();
+        lp.setTitle("LockBar");
+
+        // Fresh views: forget what the previous bar instance was showing.
+        metaSig = null;
+        artDone = false;
+        artSource = null;
+        artPkg = null;
+        shownPlaying = -1;
+        hiding = false;
 
         try {
-            wm.addView(row, lp);
-            bar = row;
-            EventLog.add(this, "bar shown over lock screen");
+            wm.addView(root, lp);
         } catch (Exception e) {
+            clearViews();
             EventLog.add(this, "ERROR could not add overlay: " + e);
+            return;
         }
+        bar = root;
+        pill = p;
+        texts = col;
+        EventLog.add(this, "bar shown over lock screen");
+
+        p.setAlpha(0f);
+        p.setTranslationY(-dp(10));
+        p.setScaleX(0.96f);
+        p.setScaleY(0.96f);
+        reveal();
     }
 
-    private ImageButton button(int icon, String name, Runnable action) {
-        ImageButton b = new ImageButton(this);
+    /** Fade + slide in (also used to cancel a fade-out that is still running). */
+    private void reveal() {
+        if (pill == null) return;
+        if (hiding) EventLog.add(this, "bar shown over lock screen");
+        hiding = false;
+        pill.animate().cancel();
+        pill.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(280)
+                .setInterpolator(new PathInterpolator(0.05f, 0.7f, 0.1f, 1f))
+                .start();
+    }
+
+    private void hideBar() {
+        if (bar == null || hiding) return;
+        hiding = true;
+        main.removeCallbacks(tick);
+        EventLog.add(this, "bar hidden");
+        final View leaving = bar;
+        pill.animate().cancel();
+        pill.animate().alpha(0f).translationY(-dp(6)).scaleX(0.97f).scaleY(0.97f)
+                .setDuration(160)
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(() -> { if (bar == leaving && hiding) removeBar(); })
+                .start();
+    }
+
+    /** Detaches the window immediately. Safe to call in any state. */
+    private void removeBar() {
+        main.removeCallbacks(tick);
+        if (colorAnim != null) { colorAnim.cancel(); colorAnim = null; }
+        if (shapeAnim != null) { shapeAnim.cancel(); shapeAnim = null; }
+        if (bar == null) return;
+        boolean logged = hiding;
+        if (pill != null) pill.animate().cancel();
+        try { wm.removeViewImmediate(bar); } catch (Exception ignored) { }
+        clearViews();
+        if (!logged) EventLog.add(this, "bar hidden");
+    }
+
+    private void clearViews() {
+        bar = null;
+        pill = null;
+        pillBg = null;
+        art = null;
+        texts = null;
+        title = null;
+        subtitle = null;
+        playPause = null;
+        playBg = null;
+        progress = null;
+        artSource = null;
+        hiding = false;
+    }
+
+    private interface Action {
+        void run(Watch w);
+    }
+
+    private ImageView button(int icon, String name, String description, boolean filled, Action action) {
+        ImageView b = new ImageView(this);
         b.setImageResource(icon);
-        b.setColorFilter(Color.WHITE);
-        b.setBackgroundColor(Color.TRANSPARENT);
-        b.setPadding(dp(10), dp(10), dp(10), dp(10));
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        b.setContentDescription(description);
+        if (filled) {
+            playBg = new GradientDrawable();
+            playBg.setColor(curAccent);
+            playBg.setCornerRadius(dp(22));
+            b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), playBg, null));
+            b.setImageTintList(ColorStateList.valueOf(curOnAccent));
+        } else {
+            b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), null, null));
+            b.setImageTintList(ColorStateList.valueOf(0xF2FFFFFF));
+        }
+        // Subtle press feedback; returns false so the click still fires.
+        b.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.animate().scaleX(0.86f).scaleY(0.86f).setDuration(90)
+                            .setInterpolator(new DecelerateInterpolator()).start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(260)
+                            .setInterpolator(new OvershootInterpolator(3f)).start();
+                    break;
+                default:
+                    break;
+            }
+            return false;
+        });
         b.setOnClickListener(v -> {
-            // Test 1: if this line appears in Logcat while locked, touches work.
-            EventLog.add(this, "TAP " + name + " while locked=" + km.isKeyguardLocked()
-                    + " session=" + (controller == null ? "none" : controller.getPackageName()
-                    + " " + playbackType(controller)));
+            Watch w = current;
+            // Test 1: if this line appears in the log while locked, touches work.
+            EventLog.add(this, "TAP " + name + " while locked=" + (km != null && km.isKeyguardLocked())
+                    + " session=" + (w == null ? "none" : w.pkg + " " + w.type));
             v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
-            if (controller != null) {
-                try { action.run(); } catch (Exception e) { EventLog.add(this, "ERROR control failed: " + e); }
+            if (w != null) {
+                try { action.run(w); } catch (Exception e) { EventLog.add(this, "ERROR control failed: " + e); }
             }
         });
         return b;
     }
 
-    private void hideBar() {
-        if (bar == null) return;
-        try { wm.removeView(bar); } catch (Exception ignored) { }
-        bar = null;
-        title = null;
-        playPause = null;
-        EventLog.add(this, "bar hidden");
-    }
+    // ---------------------------------------------------------------- rendering
 
     private void render() {
-        if (bar == null || controller == null) return;
-        MediaMetadata md = controller.getMetadata();
-        String t = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_TITLE);
-        String a = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        String app = appLabel(controller.getPackageName());
-        if (t == null || t.isEmpty()) t = app;
-        else if (a == null || a.isEmpty()) a = app;
-        title.setText(a == null || a.isEmpty() || a.equals(t) ? t : t + "  ·  " + a);
+        if (bar == null || current == null) return;
+        Watch w = current;
+        MediaMetadata md = w.md;
+        boolean first = metaSig == null;
 
-        PlaybackState s = controller.getPlaybackState();
-        boolean playing = s != null && s.getState() == PlaybackState.STATE_PLAYING;
-        playPause.setImageResource(playing ? android.R.drawable.ic_media_pause
-                : android.R.drawable.ic_media_play);
+        String t = text(md, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+        String a = text(md, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST,
+                MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
+        String app = appLabel(w);
+        if (t == null) t = app;
+        else if (a == null) a = app;
+        if (a != null && a.equals(t)) a = null;
+
+        String sig = w.pkg + '\n' + t + '\n' + a;
+        if (!sig.equals(metaSig)) {
+            metaSig = sig;
+            setTexts(t, a, !first);
+        }
+
+        if (!artDone || md != artSource || !w.pkg.equals(artPkg)) {
+            boolean animate = artDone;
+            artDone = true;
+            artSource = md;
+            artPkg = w.pkg;
+            duration = md == null ? 0 : md.getLong(MediaMetadata.METADATA_KEY_DURATION);
+            updateArt(md, w.pkg, animate);
+        }
+
+        int playing = playingLike(w.st()) ? 1 : 0;
+        if (playing != shownPlaying) {
+            boolean animate = shownPlaying != -1;
+            shownPlaying = playing;
+            playPause.setImageResource(playing == 1 ? R.drawable.ic_pause : R.drawable.ic_play);
+            playPause.setContentDescription(playing == 1 ? "Pause" : "Play");
+            // Expressive shape morph: circle when paused, rounded square while playing.
+            morphPlayShape(playing == 1 ? dp(15) : dp(22), animate);
+        }
+        updateProgress();
+    }
+
+    private static String text(MediaMetadata md, String... keys) {
+        if (md == null) return null;
+        for (String k : keys) {
+            String s = md.getString(k);
+            if (s != null && !s.trim().isEmpty()) return s;
+        }
+        return null;
+    }
+
+    private void setTexts(String t, String sub, boolean animate) {
+        pendingTitle = t;
+        pendingSub = sub;
+        final TextView tv = title;
+        final TextView sv = subtitle;
+        final View box = texts;
+        if (box == null) return;
+        box.animate().cancel();
+        if (!animate) {
+            box.setAlpha(1f);
+            applyTexts(tv, sv);
+            return;
+        }
+        // Always applies the latest pending text, even if several changes overlap.
+        box.animate().alpha(0f).setDuration(90).withEndAction(() -> {
+            applyTexts(tv, sv);
+            box.animate().alpha(1f).setDuration(200).start();
+        }).start();
+    }
+
+    private void applyTexts(TextView tv, TextView sv) {
+        tv.setText(pendingTitle);
+        if (pendingSub == null) {
+            sv.setVisibility(View.GONE);
+        } else {
+            sv.setText(pendingSub);
+            sv.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void morphPlayShape(float radius, boolean animate) {
+        if (shapeAnim != null) { shapeAnim.cancel(); shapeAnim = null; }
+        final GradientDrawable bg = playBg;
+        if (bg == null) return;
+        if (!animate) {
+            bg.setCornerRadius(radius);
+            return;
+        }
+        float from = radius == dp(22) ? dp(15) : dp(22);
+        shapeAnim = ValueAnimator.ofFloat(from, radius);
+        shapeAnim.setDuration(240);
+        shapeAnim.setInterpolator(new OvershootInterpolator(2f));
+        shapeAnim.addUpdateListener(an -> bg.setCornerRadius(
+                Math.max(0f, (Float) an.getAnimatedValue())));
+        shapeAnim.start();
+    }
+
+    // ---------------------------------------------------------------- artwork + accent
+
+    private void updateArt(MediaMetadata md, String pkg, boolean animate) {
+        int size = dp(ART_DP);
+        Bitmap src = null;
+        if (md != null) {
+            src = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+            if (src == null) src = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+            if (src == null) src = md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+        }
+        Bitmap thumb = src == null ? null : squareThumb(src, size);
+        if (thumb == null) thumb = iconThumb(pkg, size);
+
+        int[] px = thumb == null ? null : samplePixels(thumb);
+        int key = px == null ? 0 : Arrays.hashCode(px);
+        if (animate && key == artKey) return; // same picture delivered again
+        artKey = key;
+
+        Drawable next;
+        if (thumb != null) {
+            next = new BitmapDrawable(getResources(), thumb);
+        } else {
+            GradientDrawable ph = new GradientDrawable();
+            ph.setColor(0x26FFFFFF);
+            next = ph;
+        }
+        Drawable prev = art.getDrawable();
+        if (prev instanceof TransitionDrawable) prev = ((TransitionDrawable) prev).getDrawable(1);
+        if (animate && prev != null) {
+            TransitionDrawable td = new TransitionDrawable(new Drawable[] {prev, next});
+            td.setCrossFadeEnabled(true);
+            art.setImageDrawable(td);
+            td.startTransition(300);
+        } else {
+            art.setImageDrawable(next);
+        }
+
+        int accent = NEUTRAL_ACCENT;
+        int onAccent = NEUTRAL_ON_ACCENT;
+        int tint = NEUTRAL_TINT;
+        float[] hsv = px == null ? null : dominantHsv(px);
+        if (hsv != null) {
+            float h = hsv[0];
+            float s = hsv[1];
+            accent = Color.HSVToColor(new float[] {h, clamp(s, 0.28f, 0.55f), 0.97f});
+            onAccent = Color.HSVToColor(new float[] {h, clamp(s + 0.25f, 0.45f, 0.85f), 0.20f});
+            tint = (Color.HSVToColor(new float[] {h, clamp(s, 0.25f, 0.45f), 0.17f}) & 0x00FFFFFF)
+                    | 0xCC000000;
+        }
+        setColors(accent, onAccent, tint, animate);
+    }
+
+    /** Centre-cropped software copy at thumbnail size, or null if the bitmap is unusable. */
+    private static Bitmap squareThumb(Bitmap src, int size) {
+        try {
+            if (src.isRecycled() || src.getWidth() <= 0 || src.getHeight() <= 0) return null;
+            Bitmap in = src;
+            if (in.getConfig() == Bitmap.Config.HARDWARE) {
+                in = in.copy(Bitmap.Config.ARGB_8888, false);
+                if (in == null) return null;
+            }
+            int w = in.getWidth();
+            int h = in.getHeight();
+            int s = Math.min(w, h);
+            int l = (w - s) / 2;
+            int t = (h - s) / 2;
+            Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            new Canvas(out).drawBitmap(in, new Rect(l, t, l + s, t + s), new Rect(0, 0, size, size),
+                    new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+            return out;
+        } catch (RuntimeException | OutOfMemoryError e) {
+            Log.w(TAG, "art thumb failed: " + e);
+            return null;
+        }
+    }
+
+    private Bitmap iconThumb(String pkg, int size) {
+        try {
+            Drawable d = getPackageManager().getApplicationIcon(pkg);
+            Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, size, size);
+            d.draw(new Canvas(out));
+            return out;
+        } catch (Exception | OutOfMemoryError e) {
+            Log.w(TAG, "icon thumb failed: " + e);
+            return null;
+        }
+    }
+
+    /** 16x16 downscale of a software bitmap. */
+    private static int[] samplePixels(Bitmap thumb) {
+        try {
+            final int n = 16;
+            Bitmap small = Bitmap.createScaledBitmap(thumb, n, n, true);
+            int[] px = new int[n * n];
+            small.getPixels(px, 0, n, 0, 0, n, n);
+            return px;
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    /**
+     * Cheap stand-in for Palette: average colour where colourful pixels weigh more.
+     * Returns null when the picture is (nearly) grey so the neutral scheme is used.
+     */
+    private static float[] dominantHsv(int[] px) {
+        double r = 0, g = 0, b = 0, total = 0;
+        for (int p : px) {
+            if ((p >>> 24) < 128) continue;
+            int pr = (p >> 16) & 0xFF;
+            int pg = (p >> 8) & 0xFF;
+            int pb = p & 0xFF;
+            int max = Math.max(pr, Math.max(pg, pb));
+            int min = Math.min(pr, Math.min(pg, pb));
+            double sat = (max - min) / 255.0;
+            double wgt = 0.05 + sat * sat;
+            r += pr * wgt;
+            g += pg * wgt;
+            b += pb * wgt;
+            total += wgt;
+        }
+        if (total <= 0) return null;
+        float[] hsv = new float[3];
+        Color.RGBToHSV((int) Math.round(r / total), (int) Math.round(g / total),
+                (int) Math.round(b / total), hsv);
+        return hsv[1] < 0.12f ? null : hsv;
+    }
+
+    private void setColors(final int accent, final int onAccent, final int tint, boolean animate) {
+        if (colorAnim != null) { colorAnim.cancel(); colorAnim = null; }
+        if (!animate) {
+            applyColors(accent, onAccent, tint);
+            return;
+        }
+        final int fromAccent = curAccent;
+        final int fromOn = curOnAccent;
+        final int fromTint = curTint;
+        colorAnim = ValueAnimator.ofFloat(0f, 1f);
+        colorAnim.setDuration(350);
+        colorAnim.addUpdateListener(an -> {
+            float f = (Float) an.getAnimatedValue();
+            applyColors(lerpColor(fromAccent, accent, f), lerpColor(fromOn, onAccent, f),
+                    lerpColor(fromTint, tint, f));
+        });
+        colorAnim.start();
+    }
+
+    private void applyColors(int accent, int onAccent, int tint) {
+        curAccent = accent;
+        curOnAccent = onAccent;
+        curTint = tint;
+        if (playBg != null) playBg.setColor(accent);
+        if (playPause != null) playPause.setImageTintList(ColorStateList.valueOf(onAccent));
+        if (progress != null) progress.setColor(accent);
+        if (pillBg != null) pillBg.setColor(tint);
+    }
+
+    private static int lerpColor(int from, int to, float f) {
+        int a = Math.round(Color.alpha(from) + (Color.alpha(to) - Color.alpha(from)) * f);
+        int r = Math.round(Color.red(from) + (Color.red(to) - Color.red(from)) * f);
+        int g = Math.round(Color.green(from) + (Color.green(to) - Color.green(from)) * f);
+        int b = Math.round(Color.blue(from) + (Color.blue(to) - Color.blue(from)) * f);
+        return Color.argb(a, r, g, b);
+    }
+
+    private static float clamp(float v, float lo, float hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    // ---------------------------------------------------------------- progress
+
+    /** Draws the current position and re-arms itself only while visible and playing. */
+    private void updateProgress() {
+        main.removeCallbacks(tick);
+        if (bar == null || hiding || current == null || progress == null) return;
+        PlaybackState s = current.state;
+        long pos = s == null ? -1 : s.getPosition();
+        if (s == null || duration <= 0 || pos < 0) {
+            progress.setVisibility(View.INVISIBLE);
+            return;
+        }
+        boolean playing = s.getState() == PlaybackState.STATE_PLAYING;
+        if (playing && s.getLastPositionUpdateTime() > 0) {
+            long dt = SystemClock.elapsedRealtime() - s.getLastPositionUpdateTime();
+            if (dt > 0) pos += (long) (dt * s.getPlaybackSpeed());
+        }
+        progress.setFraction(clamp(pos / (float) duration, 0f, 1f));
+        progress.setVisibility(View.VISIBLE);
+        if (playing && pos < duration && (pm == null || pm.isInteractive())) {
+            main.postDelayed(tick, TICK_MS);
+        }
+    }
+
+    /** Thin line along the bottom edge of the pill (clipped by the pill's rounded outline). */
+    private static final class ProgressLine extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float fraction;
+        private int color = Color.WHITE;
+
+        ProgressLine(Context context) {
+            super(context);
+        }
+
+        void setFraction(float f) {
+            if (f != fraction) {
+                fraction = f;
+                invalidate();
+            }
+        }
+
+        void setColor(int c) {
+            if (c != color) {
+                color = c;
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            paint.setColor(0x1FFFFFFF);
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setColor(color);
+            canvas.drawRect(0, 0, w * fraction, h, paint);
+        }
     }
 
     private int dp(int v) {
