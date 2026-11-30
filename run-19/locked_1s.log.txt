@@ -1,0 +1,10 @@
+18:50:53  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+18:50:53  shade: off nodes=13
+18:50:53  ids+: system_icons,keyguard_bottom_area,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+18:50:53  ids+: legacy_window_root,notification_panel,udfps_accessibility_overlay,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text
+18:50:45  sysui: "Status bar"
+18:50:42  using: com.elias.lockbar
+18:50:42  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+18:50:37  service connected
+18:50:37  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
