@@ -2,9 +2,10 @@
 # Emulator smoke test for SlimMediaPlayer (run by .github/workflows/slimmediaplayer.yml).
 # Installs the APK, grants permissions, plays a fake song, walks through lock-screen
 # scenarios and saves a screenshot + the in-app event log at every checkpoint into smoke-out/.
-# Gate (exit 1): crash, bar never shown on the lock screen, bar gone after 9 s on it, the
-# spacer notification not posted while locked, or the bar still up over a running screensaver.
-# Everything else (shade/QS hiding, spacer order, unlock) is reported in smoke-out/summary.txt.
+# Gate (exit 1): crash, bar never shown on the lock screen, bar gone after 9 s on it, the pill
+# not in the bottom band (top above 70% of the screen, or overlapping the lock icon found in
+# the uiautomator dump), or the bar still up over a running screensaver.
+# Everything else (shade / QS / volume-panel hiding, unlock) is reported in smoke-out/summary.txt.
 set -u
 APK="${1:-lockbar.apk}"
 PKG=com.elias.lockbar
@@ -27,8 +28,6 @@ sleep 2
 # the accessibility service ("disallowed by AppOps").
 adb shell appops set "$PKG" ACCESS_RESTRICTED_SETTINGS allow
 adb shell cmd notification allow_listener "$PKG/$PKG.MediaListener"
-# Step 3 of the Setup card: lets the app post its "spacer" notification.
-adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 note "appops: $(adb shell appops get "$PKG" ACCESS_RESTRICTED_SETTINGS 2>&1)"
 for attempt in 1 2 3; do
   adb shell settings put secure enabled_accessibility_services "$PKG/$PKG.LockBarService"
@@ -76,53 +75,107 @@ s1=$(shot locked_1s 1 | tail -1)
 s4=$(shot locked_4s 3 | tail -1)
 s9=$(shot locked_9s 5 | tail -1)
 
-note "== spacer notification"
-# Ours must be posted while locked; a second notification must be laid out below it (= below the bar).
-spacer_posted() { adb shell dumpsys notification --noredact 2>/dev/null | grep -E "NotificationRecord.*pkg=$PKG" | head -1; }
-sp=$(spacer_posted)
-note "spacer record: ${sp:-none}"
-adb shell dumpsys notification --noredact 2>/dev/null | grep -A12 -E "NotificationRecord.*pkg=$PKG" \
-  | grep -iE "flags=|importance=|colorized|isColorized" | head -4 | tee -a "$OUT/summary.txt"
-adb shell cmd notification post -S bigtext -t SmokeBelow smoke_below "This notification must sit below the bar" >/dev/null 2>&1
-shot locked_notif 4 >/dev/null
-place=$(eventlog | grep -m1 -oE 'place: .*' || echo "place: (no line)")
-spline=$(eventlog | grep -m1 -oE 'spacer: .*' || echo "spacer: (no line)")
-note "$place"; note "$spline"
-# SystemUI's view tree: our row (by the spacer view's id) against the test notification's title.
+note "== placement (bottom pill)"
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+W=${SIZE%x*}; H=${SIZE#*x}
+DENS=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
+# Where the pill is: "rect: pill [l,t][r,b] of WxH" = measured on screen by the service
+# (View.getLocationOnScreen), "place: bottom pill at a%-b% (by ids ...|fallback) px=[...]" = intended.
+logline() { cat "$OUT"/*.log.txt 2>/dev/null | grep -m1 -oE "$1" ; }
+pill_lines() {
+  eventlog > "$OUT/$1.log.txt"
+  rectl=$(eventlog | grep -m1 -oE 'rect: pill .*' || true)
+  place=$(eventlog | grep -m1 -oE 'place: bottom pill .*' || true)
+  [ -z "$rectl" ] && rectl=$(logline 'rect: pill .*')
+  [ -z "$place" ] && place=$(logline 'place: bottom pill .*')
+  note "${place:-place: (no line)}"; note "${rectl:-rect: (no line)}"
+}
+pill_lines placement
+# The real window frame as the window manager sees it (includes 8 dp transparent padding above / below).
+adb shell dumpsys window windows > "$OUT/windows.txt" 2>/dev/null
+frame=$(grep -A40 -E 'Window\{[^}]* LockBar\}' "$OUT/windows.txt" | grep -m1 -oE '(mFrame|frame)=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' || true)
+note "LockBar window: ${frame:-not found in dumpsys window}"
+# SystemUI's view tree for the lock icon bounds. NOTE: uiautomator suspends accessibility
+# services while it runs, so the bar goes away and comes back ("service connected") after it.
 timeout 40 adb shell uiautomator dump /sdcard/smoke_ui.xml >/dev/null 2>&1
-adb shell cat /sdcard/smoke_ui.xml > "$OUT/locked_notif.ui.xml" 2>/dev/null
-order=$(python3 - "$OUT/locked_notif.ui.xml" "$PKG" <<'PY'
+adb shell cat /sdcard/smoke_ui.xml > "$OUT/locked.ui.xml" 2>/dev/null
+band_check() {  # prints "ok ..." / "FAIL ..." / "unknown ..."
+python3 - "$OUT/locked.ui.xml" "$H" "${DENS:-420}" "$1" "$2" "$3" <<'PY'
 import re, sys
+xml_path, H, dens = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+rectl, place, frame = sys.argv[4], sys.argv[5], sys.argv[6]
+dp = dens / 160.0
+def box(text, prefix=""):
+    m = re.search(prefix + r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", text or "")
+    return tuple(int(g) for g in m.groups()) if m else None
+pill, src = box(rectl), "measured rect"
+if pill is None:
+    pill, src = box(place, r"px="), "place line"
+if pill is None:
+    f = box(frame)
+    if f:
+        pad = int(round(8 * dp))
+        pill, src = (f[0], f[1] + pad, f[2], f[3] - pad), "window frame"
+if pill is None:
+    print("FAIL pill position unknown (no rect: / place: line, no LockBar window)")
+    sys.exit()
+l, t, r, b = pill
+out = "pill y=%d-%d (%d%%-%d%% of %d, %s)" % (t, b, t * 100 // H, b * 100 // H, H, src)
+if t < int(H * 0.70) - 2:
+    print("FAIL pill top above 70%% of the screen: %s" % out)
+    sys.exit()
 try:
-    x = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+    x = open(xml_path, encoding="utf-8", errors="replace").read()
 except OSError:
     x = ""
-def top(pattern):
-    m = re.search(r"<node[^>]*" + pattern + r"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", x)
-    return (int(m.group(2)), int(m.group(4))) if m else None
-ours = top(r"resource-id=\"" + re.escape(sys.argv[2]) + r":id/lockbar_spacer\"")
-other = top(r"text=\"SmokeBelow\"")
+icon = None
+for m in re.finditer(r"<node[^>]*resource-id=\"[^\"]*(device_entry_icon|lock_icon|udfps)[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", x):
+    il, it, ir, ib = (int(g) for g in m.groups()[1:])
+    w, h = ir - il, ib - it
+    if not (24 * dp <= w <= 140 * dp and 24 * dp <= h <= 140 * dp and (it + ib) / 2 > H / 2):
+        continue
+    icon = (il, it, ir, ib) if icon is None else (min(icon[0], il), min(icon[1], it), max(icon[2], ir), max(icon[3], ib))
 if not x.strip():
-    print("unknown (no uiautomator dump)")
-elif ours is None:
-    print("unknown (spacer row not in the dump)")
-elif other is None:
-    print("unknown (test notification not in the dump; spacer y=%d-%d)" % ours)
-elif ours[0] < other[0]:
-    print("above (spacer y=%d-%d, test notification y=%d-%d)" % (ours + other))
+    print("ok %s; lock icon unknown (no uiautomator dump)" % out)
+elif icon is None:
+    print("ok %s; lock icon not in the uiautomator dump" % out)
+elif l < icon[2] and icon[0] < r and t < icon[3] and icon[1] < b:
+    print("FAIL pill overlaps the lock icon y=%d-%d: %s" % (icon[1], icon[3], out))
 else:
-    print("BELOW (spacer y=%d-%d, test notification y=%d-%d)" % (ours + other))
+    gap = t - icon[3] if t >= icon[3] else icon[1] - b
+    print("ok %s; lock icon y=%d-%d, %s it, gap %d px (%d dp)" % (
+        out, icon[1], icon[3], "below" if t >= icon[3] else "above", gap, int(gap / dp)))
 PY
-)
-note "spacer vs test notification: $order"
+}
+band=$(band_check "$rectl" "$place" "$frame")
+note "bottom band: $band"
+# uiautomator is gone again: the service reconnects and the bar must be back.
+ad=$(shot after_dump 5 | tail -1)
+# No notification of ours any more (the build-112 spacer is gone).
+ours=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -E "NotificationRecord.*pkg=$PKG" | head -1)
+note "own notifications: ${ours:-none}"
+# A notification arriving must not move the pill (it lives below the lock icon now).
+adb shell cmd notification post -S bigtext -t SmokeNotif smoke_notif "The pill must stay at the bottom" >/dev/null 2>&1
+shot locked_notif 4 >/dev/null
+pill_lines locked_notif
+band2=$(band_check "$rectl" "$place" "")
+note "bottom band with a notification: $band2"
 
 note "== notification shade"
-# Real gestures: "cmd statusbar" doesn't reliably open/close the shade over the keyguard.
-W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1); H=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2)
+# The full notification list pulled down over the lock screen: the pill must hide.
+# 1) "cmd statusbar expand-notifications" (not reliable over the keyguard on every image),
+# 2) a real pull-down gesture.
+shade_evidence() { eventlog | grep -m1 -oE 'shade: .*' || echo "shade: (no line)"; }
+adb shell cmd statusbar expand-notifications >/dev/null 2>&1
+shc1=$(shot shade_cmd_open 2 | tail -1)
+note "  $(shade_evidence)"
+adb shell cmd statusbar collapse >/dev/null 2>&1
+shc2=$(shot shade_cmd_closed 2 | tail -1)
 pull_down() { adb shell input swipe $((W/2)) 5 $((W/2)) $((H*6/10)) 300; }
 push_up()   { adb shell input swipe $((W/2)) $((H*9/10)) $((W/2)) $((H/10)) 300; }
 pull_down
 sh1=$(shot shade_open 2 | tail -1)
+note "  $(shade_evidence)"
 adb shell input keyevent KEYCODE_BACK
 sh2=$(shot shade_closed 2 | tail -1)
 
@@ -131,6 +184,16 @@ pull_down; sleep 1; pull_down
 q1=$(shot qs_open 2 | tail -1)
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK
 q2=$(shot qs_closed 2 | tail -1)
+
+note "== volume panel"
+# Volume key on the lock screen: the system volume panel (its own window) must not be covered.
+v0=$(barstate)
+adb shell input keyevent KEYCODE_VOLUME_UP
+v1=$(shot volume_on 1 | tail -1)
+note "  $(eventlog | grep -m1 -oE 'volume: .*' || echo 'volume: (no line)')"
+note "  $(eventlog | grep -m1 -oE 'cover: .*' || echo 'cover: (no line)')"
+adb shell dumpsys window windows 2>/dev/null | grep -iE 'Window\{[^}]*volume' | head -2 | tee -a "$OUT/summary.txt"
+v2=$(shot volume_off 5 | tail -1)
 
 note "== screensaver (dream)"
 # The keyguard stays locked under a screensaver: the bar must hide ("bar hidden (dream)").
@@ -158,7 +221,6 @@ note "== unlock (PIN)"
 adb shell wm dismiss-keyguard; sleep 1
 adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER
 u=$(shot unlocked 2 | tail -1)
-sp_after=$(spacer_posted)
 
 adb logcat -d > "$OUT/logcat.txt"
 eventlog > "$OUT/eventlog_final.txt"
@@ -173,13 +235,16 @@ fi
 if ! cat "$OUT"/*.log.txt "$OUT/eventlog_final.txt" 2>/dev/null | grep -q "bar shown"; then note "FAIL bar never shown on the lock screen"; FAIL=1; fi
 case "$s9" in "bar shown"*|"bar back"*) note "ok   bar still visible after 9 s locked";;
   *) note "FAIL bar not visible after 9 s locked ($s9)"; FAIL=1;; esac
-if [ -n "$sp" ]; then note "ok   spacer notification posted while locked"
-else note "FAIL spacer notification not posted while locked ($spline)"; FAIL=1; fi
-case "$place" in "place: spacer row"*) note "ok   bar pinned on the spacer row";;
-  *) note "warn bar not on the spacer row ($place)";; esac
-case "$order" in above*) note "ok   test notification is below the spacer / bar";;
-  BELOW*) note "warn test notification is ABOVE the spacer: $order";;
-  *) note "warn spacer order not verified: $order";; esac
+case "$band" in ok*) note "ok   pill in the bottom band: ${band#ok }";;
+  *) note "FAIL ${band#FAIL }"; FAIL=1;; esac
+case "$band2" in ok*) note "ok   pill still in the bottom band with a notification";;
+  *) note "warn with a notification: $band2";; esac
+case "$place" in *"(by ids"*) note "ok   placed by SystemUI ids";;
+  *) note "warn placed by fallback percentages (lock icon / shortcut ids not found)";; esac
+case "$ad" in "bar shown"*|"bar back"*) note "ok   bar back after the uiautomator dump";;
+  *) note "warn bar not back after the uiautomator dump ($ad)";; esac
+if [ -z "$ours" ]; then note "ok   no notification posted by the app"
+else note "warn the app still has a notification posted: $ours"; fi
 case "$dw" in
   *Dreaming*) case "$d1" in
       "bar hidden (dream)"*) note "ok   hidden over the screensaver";;
@@ -189,10 +254,14 @@ case "$dw" in
       *) note "warn not back after the screensaver ($d2)";; esac;;
   *) note "warn screensaver could not be started on this emulator (${dw:-unknown}); dream check skipped";;
 esac
-if [ -z "$sp_after" ]; then note "ok   spacer notification removed after unlock"
-else note "warn spacer notification still posted after unlock"; fi
-case "$sh1" in "bar hidden"*) note "ok   hidden with shade open";; *) note "warn not hidden with shade open ($sh1)";; esac
-case "$sh2" in "bar shown"*|"bar back"*) note "ok   back after shade closed";; *) note "warn not back after shade closed ($sh2)";; esac
+case "$shc1" in "bar hidden"*) note "ok   hidden with shade open (cmd statusbar)";; *) note "warn not hidden with shade open via cmd statusbar ($shc1)";; esac
+case "$shc2" in "bar shown"*|"bar back"*) note "ok   back after shade closed (cmd statusbar)";; *) note "warn not back after shade closed via cmd statusbar ($shc2)";; esac
+case "$sh1" in "bar hidden"*) note "ok   hidden with shade open (gesture)";; *) note "warn not hidden with shade open ($sh1)";; esac
+case "$sh2" in "bar shown"*|"bar back"*) note "ok   back after shade closed (gesture)";; *) note "warn not back after shade closed ($sh2)";; esac
+case "$v1" in "bar hidden (volume)"*) note "ok   hidden with the volume panel";;
+  "bar hidden"*) note "warn hidden with the volume panel, but for another reason ($v1)";;
+  *) note "warn not hidden with the volume panel ($v1, before: $v0)";; esac
+case "$v2" in "bar shown"*|"bar back"*) note "ok   back after the volume panel";; *) note "warn not back after the volume panel ($v2)";; esac
 case "$q1" in "bar hidden"*) note "ok   hidden with quick settings open";; *) note "warn not hidden with QS open ($q1)";; esac
 case "$q2" in "bar shown"*|"bar back"*) note "ok   back after quick settings closed";; *) note "warn not back after QS closed ($q2)";; esac
 case "$u" in "bar hidden"*) note "ok   gone after unlock";; *) note "warn state after unlock: $u";; esac

@@ -7,6 +7,8 @@ asset that installed builds update from.
 
 Goal: replace the Pixel's large lock-screen media card with a slim bar
 (title + prev / play-pause / next) **on the main lock screen**, not the widget hub.
+Since build 113 it is a compact pill fixed at the bottom of the lock screen (Samsung
+"Now Bar" style), see "After build 112" at the end; older sections are history.
 
 Device: Pixel 10, Android 17 QPR2 (stock, not rooted). Owner: Elias.
 
@@ -61,9 +63,8 @@ and tune them from the in-app log.
   the normal state was seen once. A missing / resized system window no longer counts.
 - Hidden for any of these = "parked": window stays attached, INVISIBLE and
   `FLAG_NOT_TOUCHABLE` (an invisible window otherwise eats taps meant for QS tiles).
-- Avoiding notifications: replaced after build 110 by the fixed position + spacer notification
-  (section below). The obstacle bands (`occ`) are now only used to find the lock icon
-  (`limitBottom()`); `fit()` / `zone()` / the `bottom_dp` pref, the slider and drag-to-move are gone.
+- Avoiding notifications: no longer needed, the pill sits at the bottom (last section). `occ`,
+  `limitBottom()`, `fit()` / `zone()`, the `bottom_dp` pref, the slider and drag-to-move are gone.
 - Unlock: `ACTION_USER_PRESENT` removes the window at once (`unlocking` latch), plus a
   150 ms `isKeyguardLocked()` poll while the bar is visible. No animation on that path.
 - AOD: `isAwake()` also requires the display state not to be OFF/DOZE; un-parking fades in (220 ms).
@@ -72,9 +73,9 @@ and tune them from the in-app log.
 Log lines to ask for: `shade: on (tiles=5 at 21%:id,... | id=<id> top-bottom% | bouncer ...)/off nodes=N`,
 `toggles ignored: low/keyguard 2 at 93%:id,...`, `win: app= keyguardWin= leaving= (app window covers N% of screen)`,
 `bar hidden (no session|dismissed)`, `dismissed (...) swipe dy=..dp ..ms from y=..%`, `swipe down ignored (too slow)`,
-`place: ...` / `spacer: ...` / `cover: ...` (see below; `avoid:` is gone), `ids+: ...`
-(each SystemUI id once), `bar hidden (shade|keyguard covered|dream|widgets)`, `bar back`,
-`no room for the card`, `scan: no SystemUI tree`. `EventLog` keeps 100 lines now.
+`place: bottom pill at ...` / `rect: pill ...` / `cover: ...` / `volume: ...` (last section), `ids+: ...`
+(each SystemUI id once), `bar hidden (shade|keyguard covered|dream|widgets|volume)`, `bar back`,
+`scan: no SystemUI tree`. `EventLog` keeps 100 lines now.
 
 Not explained by the recording: the bar disappears at 20.5 s, ~1 s before the home
 screen, and does not come back on the re-lock at 25 s. Looks like the swipe-down
@@ -114,68 +115,64 @@ The emulator smoke test (API 35 AOSP) is the first real run; the Pixel is Androi
   resource ids at all): check `ids+:` lines after swiping to that page. Deliberately narrow, a
   wrong match would hide the bar for good. Log: `cover: widgets page on (...) / dream overlay on (...)`.
 
-### Fixed position (`target()`), no more drag / slider
-The bar sits where the stock media card sat: directly under clock / date / smartspace.
-1. `place: spacer row at N% (Hdp tall, first in the stack | K notification(s) above it | last known place)`
-   - pinned exactly over our own spacer notification's row (position, width, height clamped
-   to 56..96 dp, 28 dp corners, opaque tint so nothing of the row shows through).
-2. `place: fixed under date at N% (by ids | by layout | default, layout unknown; <why no spacer>)` -
-   fallback when the row is missing: 12 dp under the clock block. `CLOCK_IDS` (smartspace, clock,
-   date, weather, keyguard_status, keyguard_slice) by id; else everything drawn above the first
-   notification row / in the top 62%; else 28% of the screen. Notifications then slide under the bar.
-- Never lower than `limitBottom()` (63% / 24 dp above the lock icon).
-- After a wake the row's last position (`spacerHint`) is used for 2 s so the bar does not jump
-  while the lock screen is still laying out; the scan re-polls every 700 ms for 5 s.
-- Expanded card: the pill's top stays, the card grows downward and overlays the notifications
-  below the spacer (an app cannot make SystemUI expand its row on the keyguard, so the spacer
-  is not enlarged). `no room for the card` if it would reach the lock icon.
-- Long-press drag, the Position slider and the `bottom_dp` pref were removed (owner asked for fixed).
+## After build 112: bottom pill ("Now Bar" style); the spacer notification is abandoned
+Type-checked with javac against android-36's `android.jar`, never run when written: the emulator
+smoke test is the first real run, and every SystemUI id below is a guess until the phone's log confirms it.
 
-### Spacer notification (`syncSpacer`, channel `spacer`, id 4711, `res/layout/spacer.xml`)
-An overlay cannot reflow SystemUI, but SystemUI lays out a row per notification. We post our own
-and draw the bar over its row, so every other notification is below the bar.
-- Lifetime: posted while `locked && session && !dismissed` (also with the screen off, so the row
-  exists on wake); removed on unlock (`USER_PRESENT` / keyguard gone), no session, swipe-down
-  dismissal, service stop. Chosen over keeping it: in the unlocked shade it is only clutter.
-  Logs `spacer: posted (...)` / `spacer: removed (...)`.
-- Ordering: SystemUI sections are heads-up > colorized foreground service > conversations >
-  alerting > silent, and system_server's `NotificationComparator` also ranks "important ongoing
-  colorized" first. Colorized only counts for foreground-service notifications, so the
-  accessibility service calls `startForeground(..., FOREGROUND_SERVICE_TYPE_SPECIAL_USE)` with
-  `setColorized(true)`, `setOngoing`, `FOREGROUND_SERVICE_IMMEDIATE` (manifest: `FOREGROUND_SERVICE`,
-  `FOREGROUND_SERVICE_SPECIAL_USE`, `foregroundServiceType="specialUse"` + subtype property).
-  If the start is refused (`spacer: posted (plain ongoing, ...: <exception>)`) it is a plain
-  ongoing notification in the silent section, i.e. below alerting ones; the bar still sits on its row.
-  Only a heads-up or another app's colorized FGS / live update (call, timer, navigation) can sort above.
-- Channel importance is LOW on purpose: DEFAULT could pulse / wake the screen when it is posted
-  at lock time. Cost: Settings > Notifications > "Hide silent conversations and notifications"
-  on the lock screen may hide the row -> fallback 2. LOW also means a small play icon in the
-  status bar / AOD while locked (only IMPORTANCE_MIN has no icon, and MIN is not shown on the lock screen).
-- Content: `DecoratedCustomViewStyle` + a one-line custom view (title - artist, 28 dp) so the row is
-  as low as the template allows; apps targeting 31+ cannot drop the system header. Not blank on
-  purpose: if the shade is pulled down on the lock screen (bar parked) it reads as a now-playing
-  line instead of an empty row. Colour = the bar's tint. Never `MediaStyle` (would bring back the
-  system media card). Updated in place (same id) on title / tint / night-mode change.
-- Finding the row: inside each `ROW_IDS` row a bounded search (40 nodes) for the view id
-  `com.elias.lockbar:id/lockbar_spacer` or a node reporting our package (RemoteViews are inflated
-  with our context); other notifications' content is still never read. If SystemUI's row ids
-  differ, the id is found by the normal walk and `rowOf()` climbs to the largest row-sized ancestor.
-- Side effects of the foreground service: while locked + playing, quick settings shows
-  "1 active app" (Task Manager; "Stop" there kills the process until the system rebinds the service).
-- Permission: `POST_NOTIFICATIONS` (runtime). Setup card step 3 + status line; after two denials the
-  button opens the app's notification settings. Denied / channel blocked ->
-  `spacer: notifications not allowed ...` and fallback 2.
-- "Compact" lock-screen notifications (Android 16+: one notification + icon shelf): the one shown is
-  the top-ranked, which should be the spacer, so the bar covers it and the rest are icons below.
-  If Compact shows only the shelf, or ranks another first, the row is not found -> fallback 2.
-  Unverified: read the `place:` line.
+**Abandoned: the spacer notification (builds 111-112).** We posted our own colorized
+foreground-service notification and drew the bar over its row so other notifications were laid out
+below it. On the phone: (a) Google Maps navigation, also an ongoing colorized notification, ranked
+above it, so the bar covered the Maps card's header; (b) with several notifications the spacer
+collapsed into the lock-screen icon shelf, the row was not found and the fallback drew the bar over
+the clock; (c) the row was clutter in the pulled-down shade. An app cannot control notification
+ranking or the keyguard's layout, so the bar no longer competes for that area at all. Don't retry it.
+Removed: `syncSpacer` & co, `res/layout/spacer.xml`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE*`,
+`foregroundServiceType`, setup step 3. `cleanUpSpacer()` (every service connect) still cancels id
+4711, calls `stopForeground` and deletes the channels `spacer` / `spacer_v2` for users coming from 112.
 
-### Smoke test additions (`ci/smoke.sh`)
-- Grants `POST_NOTIFICATIONS`. Gate: a `NotificationRecord ... pkg=com.elias.lockbar` exists while locked.
-- Posts `cmd notification post ... SmokeBelow`, saves `locked_notif.png` + `locked_notif.ui.xml`
-  (`uiautomator dump`) and compares the spacer view's y with the test notification's (warn only),
-  plus the `place:` / `spacer:` lines in `summary.txt`.
-- Dream: enables a screensaver component, `cmd dreams start-dreaming` (also via `su 0`), checks
-  `dumpsys power` for `mWakefulness=Dreaming`. Gate only when the dream really started: the bar must
-  be hidden (`bar hidden (dream)` expected); otherwise "dream check skipped" warning.
-- The "bar shown" gate now also reads the per-checkpoint logs (the in-app log keeps 100 lines).
+### Placement (`target()`): fixed, never draggable
+- Pill: centred, 72% of the screen width (280..420 dp), 56 dp tall, corner = height / 2.
+- Band: below the lock / fingerprint icon (`ICON_IDS`: `device_entry_icon*`, `lock_icon*`, `udfps*`;
+  small, centred, lower half) + 24 dp, above the bottom shortcuts (`SHORTCUT_IDS`: `start_button`,
+  `end_button`, `*affordance*`, `*shortcut*`; small, bottom corners) - 12 dp; pill centred in it.
+  Pixel 10 (1080x2424): icon ~1680-1880, shortcuts from ~2215 -> pill ~1990-2137.
+- Icon too low for that (AOSP emulator: icon between the shortcuts): directly above the icon.
+- Ids not found: `fallback`, centred between 79% and 91% of the height (same spot on the Pixel).
+- Never above 70% of the screen. Anchors are sticky (kept while the shade covers them and across
+  locks), forgotten when the screen size changes.
+- Logs: `place: bottom pill at a%-b% (by ids: <icon id> x-y%, <shortcut id> from z% | fallback) px=[l,t][r,b] of WxH`
+  (intended) and, 700 ms later, `rect: pill [l,t][r,b] of WxH` (measured with `getLocationOnScreen`;
+  `rectCheck` also corrects the window once the nav-bar inset is known).
+- Window: bottom-anchored, wrap-content. The expanded card (tap / swipe up, +92 dp) therefore grows
+  UPWARD from the pill's bottom edge with no window move; it covers the sensor icon while open
+  (accepted). Tap / swipe down collapses; a quick flick down on the collapsed pill dismisses.
+
+### Hidden while (all "parked", come back by the 700 ms poll / events)
+- Notification list pulled down on the lock screen: `shade: on (notification list: footer <id> at N% |
+  first row at N% | header <id>, lock icon gone)`. Footer = `FOOTER_IDS` (`dismiss_text` = "Clear all",
+  `history_button`, `manage_text`, `no_notifications`) visible; or the first notification row starts
+  above 13% of the screen (portrait; a heads-up at the top hides the pill briefly too); or a
+  `SHADE_HEADER_IDS` node is up while the lock icon / shortcuts seen earlier are gone.
+- Volume panel: `bar hidden (volume)`. (1) `android.media.VOLUME_CHANGED_ACTION` broadcast while
+  locked + awake -> hidden for 3.2 s (`volume: changed (stream N), ...`; ignored for our own slider);
+  (2) scan: a system window whose title contains "volume" or whose first nodes have `VOLUME_IDS`
+  (`cover: volume panel on (...)`) keeps it hidden while the panel really stays. Side effect: any
+  stream-volume change by an app on the lock screen hides the pill for ~3 s.
+- QS, bouncer, dream, widgets page, keyguard covered, unlock: unchanged.
+
+### Look
+Glass tint + hairline stroke as before; round art (40 dp) concentric with the left end; title 14sp /
+subtitle 12sp, **no marquee**: single line, ellipsize END, `TEXT_DIRECTION_FIRST_STRONG` +
+`TEXT_ALIGNMENT_VIEW_START` (build 112 showed scrolling fragments of a mixed Arabic / English title);
+prev 36 / play 40 (accent, shape morph) / next 36 dp; 2 dp rounded progress line 4 dp above the bottom
+edge, inset by the corner radius; app dots moved to the top edge. Same width expanded; max 3 custom actions.
+
+### Smoke test (`ci/smoke.sh`)
+- Gates: crash, bar shown, still shown after 9 s, dream hide, and **bottom band**: pill rect (from
+  `rect:`, else `place: ... px=`, else the `LockBar` frame in `dumpsys window`) must have its top at
+  >= 70% of the screen and must not overlap the lock icon found in `uiautomator dump` (`locked.ui.xml`).
+  `uiautomator dump` suspends accessibility services: the bar disappears and reconnects after it
+  (checkpoint `after_dump`).
+- Warnings: placed by ids vs fallback, pill unmoved by a posted notification, no notification of ours,
+  shade via `cmd statusbar expand-notifications` and via gesture (with the `shade:` evidence line), QS,
+  volume (`KEYCODE_VOLUME_UP` -> `bar hidden (volume)`, back ~5 s later; `volume_on/off.png`), unlock.

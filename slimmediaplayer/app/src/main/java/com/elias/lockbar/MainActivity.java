@@ -1,12 +1,9 @@
 package com.elias.lockbar;
 
-import android.Manifest;
 import android.app.Activity;
-import android.app.NotificationManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -40,9 +37,6 @@ public class MainActivity extends Activity {
 
     private TextView notifStatus;
     private TextView a11yStatus;
-    private TextView postStatus;
-    private static final int REQ_POST = 1;
-    private static final String KEY_ASKED_POST = "asked_post_notifications";
     private TextView log;
     private SharedPreferences prefs;
     private final SharedPreferences.OnSharedPreferenceChangeListener logListener =
@@ -92,22 +86,12 @@ public class MainActivity extends Activity {
         notifStatus = label("", TEXT, 15);
         setup.addView(notifStatus);
         a11yStatus = label("", TEXT, 15);
-        a11yStatus.setPadding(0, dp(6), 0, dp(6));
+        a11yStatus.setPadding(0, dp(6), 0, dp(10));
         setup.addView(a11yStatus);
-        postStatus = label("", TEXT, 15);
-        postStatus.setPadding(0, 0, 0, dp(10));
-        setup.addView(postStatus);
         setup.addView(button("1. Grant notification access", true,
                 new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         setup.addView(button("2. Turn on SlimMediaPlayer in Accessibility", true,
                 new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        TextView allowPost = button("3. Allow notifications (keeps the bar's spot)", true, null);
-        LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        apLp.topMargin = dp(8);
-        allowPost.setLayoutParams(apLp);
-        allowPost.setOnClickListener(v -> askForNotifications());
-        setup.addView(allowPost);
         setup.addView(button("If blocked: App info > ⋮ > Allow restricted settings", false,
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:" + getPackageName()))));
@@ -116,13 +100,14 @@ public class MainActivity extends Activity {
         // ---- Position
         root.addView(heading("Position"));
         LinearLayout position = card();
-        position.addView(label("Fixed, where the system's media card used to be: right under the "
-                + "clock and date, with the lock screen's notifications below it.", TEXT, 15));
-        TextView how = label("To keep that spot, SlimMediaPlayer posts one silent notification while "
-                + "the phone is locked and something is playing, and draws the bar exactly over it. "
-                + "It is removed when you unlock. Without step 3 the bar still sits under the date, "
-                + "but notifications slide underneath it. The bar can no longer be dragged; tapping "
-                + "it opens the card, which grows downward.", TEXT_DIM, 13);
+        position.addView(label("A compact pill fixed at the bottom of the lock screen: below the "
+                + "fingerprint / lock icon and above the two shortcut buttons. It never covers the "
+                + "clock, the date or the notifications.", TEXT, 15));
+        TextView how = label("Tap it (or swipe up) to open the card, which grows upward; tap or swipe "
+                + "down to close it. A quick flick down on the pill dismisses it until something new "
+                + "plays; swipe left / right to switch apps. It hides while the notification shade, "
+                + "quick settings, the volume panel, the PIN screen or the screensaver is showing. "
+                + "No notification is posted any more (the build-112 placeholder is gone).", TEXT_DIM, 13);
         how.setPadding(0, dp(8), 0, 0);
         position.addView(how);
         root.addView(position);
@@ -133,7 +118,8 @@ public class MainActivity extends Activity {
         test.addView(label("Play something, lock the phone, wake it, tap pause on the slim bar. "
                 + "Then repeat while casting. Come back here and read the log: "
                 + "'TAP ... locked=true' means touches work on the lock screen, and "
-                + "'place: spacer row at ..%' means the bar found its fixed spot.", TEXT, 14));
+                + "'place: bottom pill at ..%-..% (by ids ...)' shows where the pill sits and how "
+                + "it found the spot ('fallback' = fixed percentages).", TEXT, 14));
         root.addView(test);
 
         // ---- Log
@@ -178,7 +164,6 @@ public class MainActivity extends Activity {
         boolean acc = isEnabled(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, LockBarService.class);
         notifStatus.setText(statusLine(notif, "Notification access"));
         a11yStatus.setText(statusLine(acc, "Accessibility service"));
-        postStatus.setText(statusLine(canPost(), "Notifications (bar's spot on the lock screen)"));
         prefs.registerOnSharedPreferenceChangeListener(logListener);
         showLog();
     }
@@ -205,40 +190,6 @@ public class MainActivity extends Activity {
             }
         }
         return false;
-    }
-
-    private boolean canPost() {
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        return nm != null && nm.areNotificationsEnabled();
-    }
-
-    /**
-     * Runtime permission for the spacer notification. Android shows its dialog at most twice;
-     * after that (or once granted) this opens the app's notification settings instead.
-     */
-    private void askForNotifications() {
-        boolean granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                == PackageManager.PERMISSION_GRANTED;
-        boolean asked = prefs.getBoolean(KEY_ASKED_POST, false);
-        if (!granted && (!asked || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
-            prefs.edit().putBoolean(KEY_ASKED_POST, true).apply();
-            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, REQ_POST);
-            return;
-        }
-        try {
-            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
-        } catch (RuntimeException e) {
-            Toast.makeText(this, "Could not open the notification settings", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_POST && postStatus != null) {
-            postStatus.setText(statusLine(canPost(), "Notifications (bar's spot on the lock screen)"));
-        }
     }
 
     private CharSequence statusLine(boolean on, String what) {
