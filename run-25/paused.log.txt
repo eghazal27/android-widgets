@@ -1,0 +1,50 @@
+10:28:22  sessions: com.elias.lockbar PAUSED LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+10:28:16  bar back
+10:28:16  sysui: "Lock screen"
+10:28:16  win: app=false keyguardWin=true leaving=false
+10:28:15  sysui: "Notification shade."
+10:28:13  scan: no SystemUI tree (turn the accessibility service off and on?)
+10:28:13  ids+: status_bar
+10:28:13  win: app=true keyguardWin=false leaving=true (app window covers 100% of screen)
+10:28:13  sysui: "Lock screen"
+10:28:08  bar hidden (dream)
+10:27:35  rect: pill [151,1808][929,1955] of 1080x2400
+10:27:34  bar shown over lock screen
+10:27:34  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+10:27:34  using: com.elias.lockbar
+10:27:34  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+10:27:33  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+10:27:33  nav: row media
+10:27:33  bar hidden (no session)
+10:27:33  nav: off (removed)
+10:27:32  place: bottom pill at 76%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1839][929,1955] of 1080x2400
+10:27:32  ids+: device_entry_icon_view,device_entry_icon_fg
+10:27:31  nav: row nav-only
+10:27:31  bar shown over lock screen
+10:27:31  place: bottom pill at 82%-87% (fallback) px=[151,1982][929,2098] of 1080x2400
+10:27:31  shade: off nodes=15
+10:27:31  ids+: expandableNotificationRow,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+10:27:31  ids+: legacy_window_root,notification_panel,notification_stack_scroller,lockscreen_clock_view,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+10:27:31  win: app=false keyguardWin=true leaving=false
+10:27:23  nav: on (self; title text arrow progress=30/100 eta=yes dist=yes)
+10:27:20  nothing worth showing
+10:27:20  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+10:27:00  nav: off (removed)
+10:26:48  nav: on (self; title text arrow progress=30/100 eta=yes dist=yes)
+10:26:36  service connected
+10:26:36  using: com.elias.lockbar
+10:26:36  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+10:26:34  bar hidden
+10:26:12  rect: pill [151,1808][929,1955] of 1080x2400
+10:26:11  bar shown over lock screen
+10:26:10  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+10:26:10  shade: off nodes=13
+10:26:10  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+10:26:10  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+10:26:10  win: app=false keyguardWin=true leaving=false
+10:26:09  sysui: "Lock screen"
+10:26:03  using: com.elias.lockbar
+10:26:03  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+10:26:00  service connected
+10:26:00  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
