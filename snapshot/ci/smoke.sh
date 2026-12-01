@@ -46,7 +46,7 @@ m = re.search(r"<string name=\"event_log\">(.*?)</string>", x, re.S)
 print(html.unescape(m.group(1)) if m else "(no event log)")'
 }
 hook() { adb shell am start -n "$PKG/.TestHookActivity" "$@" >/dev/null; }
-count() { adb shell ls "$DIR/$1/" 2>/dev/null | tr -d '\r' | grep -c '\.png$'; }
+count() { adb shell "ls '$DIR/$1/'" 2>/dev/null | tr -d '\r' | grep -c '\.png$'; }
 
 SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 note "wm size: $SIZE"
@@ -153,7 +153,10 @@ hf=$(adb shell ls -t "$DIR/Home\ screen/" 2>/dev/null | tr -d '\r' | grep '\.png
 [ -n "$hf" ] && adb pull "$DIR/Home screen/$hf" "$OUT/home_saved.png" >/dev/null
 
 note "== lock screen (tile)"
-adb shell input keyevent KEYCODE_SLEEP; sleep 2; adb shell input keyevent KEYCODE_WAKEUP; sleep 2
+adb shell svc power stayon false
+adb shell locksettings set-pin 1234 >/dev/null
+adb shell input keyevent KEYCODE_SLEEP; sleep 3; adb shell input keyevent KEYCODE_WAKEUP; sleep 2
+note "keyguard: $(adb shell dumpsys window | grep -m1 -oE 'mKeyguardShowing=[a-z]+' | tr -d '\r')"
 adb shell cmd statusbar click-tile "$PKG/.CaptureTile" >/dev/null 2>&1
 sleep 5
 adb exec-out screencap -p > "$OUT/lock.png"
