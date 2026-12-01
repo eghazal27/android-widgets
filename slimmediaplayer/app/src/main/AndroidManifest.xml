@@ -63,7 +63,15 @@
 
         <receiver android:name=".Updater$InstallResult" android:exported="false" />
 
-        <!-- Only exists so we are allowed to read/control media sessions. -->
+        <!-- Tap on the nav row while locked: asks to unlock, then opens Maps (specs/nav-pill.md). -->
+        <activity
+            android:name=".UnlockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Media-session access, plus Maps / Waze navigation notifications for the nav row. -->
         <service
             android:name=".MediaListener"
             android:exported="true"

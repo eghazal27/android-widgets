@@ -25,6 +25,17 @@ public class TestPlayerActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        String navArg = getIntent().getStringExtra("nav");
+        if (navArg != null) {
+            nav("on".equals(navArg));
+            finish();
+            return;
+        }
+        if ("stop".equals(getIntent().getStringExtra("state"))) {
+            if (session != null) { session.setActive(false); session.release(); session = null; }
+            finish();
+            return;
+        }
         // Double-tap-to-sleep hooks for ci/smoke.sh (a widget can't be placed from adb).
         Intent in = getIntent();
         if (in.hasExtra("dts_window_ms")) DtsDetector.maxDtOverride = in.getIntExtra("dts_window_ms", 0);
@@ -71,6 +82,42 @@ public class TestPlayerActivity extends Activity {
                 .setState(st, 42_000, st == PlaybackState.STATE_PLAYING ? 1f : 0f,
                         SystemClock.elapsedRealtime())
                 .build());
+    }
+
+    private static final int NAV_ID = 4712;
+
+    /** `--es nav on|off`: posts / cancels a Maps-like ongoing navigation notification. */
+    private void nav(boolean on) {
+        android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+        if (!on) { nm.cancel(NAV_ID); return; }
+        nm.createNotificationChannel(new android.app.NotificationChannel(
+                "smoke_nav", "Smoke navigation", android.app.NotificationManager.IMPORTANCE_LOW));
+        android.app.Notification n = new android.app.Notification.Builder(this, "smoke_nav")
+                .setSmallIcon(android.R.drawable.ic_dialog_map)
+                .setContentTitle("6.5 km \u00B7 Turn left to stay on SmokeStreet")
+                .setContentText("Arrive 7:36 AM")
+                .setLargeIcon(arrow())
+                .setCategory(android.app.Notification.CATEGORY_NAVIGATION)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setProgress(100, 30, false)
+                .setContentIntent(android.app.PendingIntent.getActivity(this, 0,
+                        new android.content.Intent(this, MainActivity.class),
+                        android.app.PendingIntent.FLAG_IMMUTABLE))
+                .build();
+        nm.notify(NAV_ID, n);
+    }
+
+    private static Bitmap arrow() {
+        Bitmap b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(Color.WHITE);
+        android.graphics.Path path = new android.graphics.Path();
+        path.moveTo(48, 8); path.lineTo(84, 52); path.lineTo(60, 52); path.lineTo(60, 88);
+        path.lineTo(36, 88); path.lineTo(36, 52); path.lineTo(12, 52); path.close();
+        c.drawPath(path, p);
+        return b;
     }
 
     private static Bitmap art() {

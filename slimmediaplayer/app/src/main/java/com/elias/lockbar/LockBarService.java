@@ -103,6 +103,11 @@ public class LockBarService extends AccessibilityService {
 
     // ---- The pill: fixed at the bottom of the lock screen, horizontally centred.
     private static final int BAR_HEIGHT_DP = 56;
+    /** Nav row above the media row (two-row pill), and the pill height with the nav row alone. */
+    private static final int NAV_ROW_DP = 34;
+    private static final int NAV_ONLY_DP = 44;
+    /** With the nav row the gap to the lock icon may shrink to this (spec: 24 -> min 8 dp). */
+    private static final int NAV_ICON_GAP_DP = 8;
     /** Fully rounded ends: radius = height / 2. The expanded card keeps the same radius. */
     private static final int PILL_RADIUS_DP = BAR_HEIGHT_DP / 2;
     private static final float WIDTH_FRACTION = 0.72f;
@@ -258,6 +263,11 @@ public class LockBarService extends AccessibilityService {
 
     // Overlay views; all null while the bar is not attached.
     private View bar;
+    /** Navigation notification (MediaListener), shown as a row on top of the pill. */
+    private NavState nav;
+    private NavRow navRow;
+    private String navMode = "";
+    private final Runnable navSink = () -> { nav = MediaListener.current(); refresh(); };
     private View pill;
     private GradientDrawable pillBg;
     private ImageView art;
@@ -525,6 +535,8 @@ public class LockBarService extends AccessibilityService {
         registerReceiver(screenReceiver, f, Context.RECEIVER_NOT_EXPORTED);
         if (dm != null) dm.registerDisplayListener(displayListener, main);
 
+        nav = MediaListener.current();
+        MediaListener.setSink(navSink);
         reloadSessions();
         instance = this;
         dts = new DtsDetector(this);
@@ -627,6 +639,7 @@ public class LockBarService extends AccessibilityService {
         if (instance == this) instance = null;
         if (dts != null) { dts.destroy(); dts = null; }
         main.removeCallbacksAndMessages(null);
+        MediaListener.setSink(null);
         try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
         try { dm.unregisterDisplayListener(displayListener); } catch (Exception ignored) { }
         try { msm.removeOnActiveSessionsChangedListener(sessionsListener); } catch (Exception ignored) { }
@@ -886,7 +899,7 @@ public class LockBarService extends AccessibilityService {
             dismissedAt = 0;
             EventLog.add(this, "back: unlocked (dismissal ends with the lock screen)");
         }
-        boolean watch = awake && locked && current != null && dismissedAt == 0;
+        boolean watch = awake && locked && (current != null || nav != null) && dismissedAt == 0;
         setContentEvents(watch);
         boolean covered = scanValid ? shadeScan : shadePane;
         boolean dream = dreaming || dreamScan;
@@ -905,15 +918,16 @@ public class LockBarService extends AccessibilityService {
             if (!locked || unlocking) {
                 // Unlocked: get out of the way immediately, no animation.
                 removeBar();
-            } else if (current != null && dismissedAt == 0) {
+            } else if ((current != null || nav != null) && dismissedAt == 0) {
                 // Screen off / AOD / shade open / keyguard covered / volume panel: keep the
                 // window attached but invisible and untouchable, so coming back is instant.
                 park(!awake ? "screen off" : dream ? "dream" : kgLeaving ? "keyguard covered"
                         : covered ? "shade" : hub ? "widgets" : "volume");
             } else if (!hiding) {
-                hideBar(current == null ? "no session" : "dismissed");
+                hideBar(current == null && nav == null ? "no session" : "dismissed");
             }
         }
+        applyNav();
         render();
     }
 
@@ -1389,7 +1403,7 @@ public class LockBarService extends AccessibilityService {
     private int[] target() {
         int sh = screenH();
         int sw = screenW();
-        int h = dp(BAR_HEIGHT_DP);
+        int h = collapsedH();
         boolean fresh = (sw + "x" + sh).equals(anchorsFor);
         Rect icon = fresh ? lockIcon : null;
         int sc = fresh ? shortcutsTop : 0;
@@ -1407,6 +1421,12 @@ public class LockBarService extends AccessibilityService {
             if (hi - lo >= h) {
                 top = lo + (hi - lo - h) / 2;
                 where = "";
+            } else if (nav != null && icon != null && sc > 0 && hi - lo >= dp(BAR_HEIGHT_DP)) {
+                // Nav row: keep the bottom edge (shortcuts - 12 dp), let the gap to the icon shrink
+                // to 8 dp; if even that is not enough, cover the icon's lower part (as the card does).
+                top = hi - h;
+                where = top >= icon.bottom + dp(NAV_ICON_GAP_DP) ? ", nav: icon gap shrunk"
+                        : ", nav: covers the icon's lower part";
             } else if (icon != null) {
                 // No room under the icon: directly above it (and above the shortcuts).
                 int bottom = icon.top - dp(ICON_GAP_DP);
@@ -1537,7 +1557,7 @@ public class LockBarService extends AccessibilityService {
         // No real blur: an overlay view has no public shape-aware background-blur API.
         FrameLayout p = new FrameLayout(this);
         pillBg = new GradientDrawable();
-        pillBg.setCornerRadius(dp(PILL_RADIUS_DP));
+        pillBg.setCornerRadius(cornerFor(barH));
         pillBg.setColor(curTint);
         pillBg.setStroke(dp(1), 0x30FFFFFF);
         p.setBackground(pillBg);
@@ -1550,7 +1570,7 @@ public class LockBarService extends AccessibilityService {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(8), 0, dp(8), 0);
         p.addView(row, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, barH, Gravity.TOP));
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(BAR_HEIGHT_DP), Gravity.TOP));
 
         // Round thumbnail, concentric with the pill's left end.
         art = new ImageView(this);
@@ -1641,7 +1661,7 @@ public class LockBarService extends AccessibilityService {
         progress.setVisibility(View.INVISIBLE);
         FrameLayout.LayoutParams progLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, dp(2), Gravity.TOP);
-        progLp.topMargin = barH - dp(6);
+        progLp.topMargin = dp(BAR_HEIGHT_DP) - dp(6);
         progLp.leftMargin = dp(PILL_RADIUS_DP);
         progLp.rightMargin = dp(PILL_RADIUS_DP);
         p.addView(progress, progLp);
@@ -1683,6 +1703,8 @@ public class LockBarService extends AccessibilityService {
         art.setOnTouchListener(drag);
         col.setOnTouchListener(drag);
         EventLog.add(this, "bar shown over lock screen");
+        navMode = "";
+        applyNav();
         main.removeCallbacks(rectCheck);
         main.postDelayed(rectCheck, 700);
 
@@ -1743,6 +1765,8 @@ public class LockBarService extends AccessibilityService {
 
     private void clearViews() {
         bar = null;
+        navRow = null;
+        navMode = "";
         pill = null;
         pillBg = null;
         controls = null;
@@ -1988,7 +2012,7 @@ public class LockBarService extends AccessibilityService {
         final View p = pill;
         final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) p.getLayoutParams();
         int from = lp.height;
-        int to = dp(BAR_HEIGHT_DP) + (e ? dp(EXTRA_DP) : 0);
+        int to = e ? dp(BAR_HEIGHT_DP) + dp(EXTRA_DP) : collapsedH();
         if (heightAnim != null) heightAnim.cancel();
         panel.animate().cancel();
         if (e) {
@@ -2015,6 +2039,7 @@ public class LockBarService extends AccessibilityService {
                     .withEndAction(() -> { if (!expanded) panel.setVisibility(View.GONE); })
                     .start();
         }
+        applyNav();
         render();
     }
 
@@ -2173,6 +2198,71 @@ public class LockBarService extends AccessibilityService {
             }
         });
         return b;
+    }
+
+    // ---------------------------------------------------------------- navigation row
+
+    /** Collapsed pill height: media row 56 dp, + nav row 34 dp on top; nav alone 44 dp. */
+    private int collapsedH() {
+        if (nav == null) return dp(BAR_HEIGHT_DP);
+        return current != null ? dp(BAR_HEIGHT_DP) + dp(NAV_ROW_DP) : dp(NAV_ONLY_DP);
+    }
+
+    private int cornerFor(int h) {
+        return Math.min(dp(PILL_RADIUS_DP), h / 2);
+    }
+
+    /**
+     * Adds / updates / removes the nav row. Text changes only rebind the row; the window is
+     * re-placed only when the layout mode (media | two-row | nav-only | expanded) changes.
+     * The media content is pushed down by the pill's top padding; the nav row sits in that padding.
+     */
+    private void applyNav() {
+        if (bar == null || pill == null) return;
+        final FrameLayout p = (FrameLayout) pill;
+        boolean media = current != null;
+        String mode = nav == null ? "media" : expanded ? "expanded" : media ? "two-row" : "nav-only";
+        if (nav != null && navRow == null) {
+            navRow = new NavRow(this);
+            navRow.setOnClickListener(v -> NavLauncher.tap(this, nav, km, main));
+            p.addView(navRow, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, dp(NAV_ROW_DP), Gravity.TOP));
+        }
+        if (navRow != null && nav != null) navRow.bind(nav);
+        if (mode.equals(navMode)) return;
+        boolean quiet = navMode.isEmpty() && "media".equals(mode);
+        navMode = mode;
+        int navH = "two-row".equals(mode) ? dp(NAV_ROW_DP) : "nav-only".equals(mode) ? dp(NAV_ONLY_DP) : 0;
+        int pad = "two-row".equals(mode) ? navH : 0;
+        p.setPadding(0, pad, 0, 0);
+        // The nav row sits in the padding (negative margin): don't clip it away; the outline still clips.
+        p.setClipToPadding(false);
+        if (navRow != null) {
+            FrameLayout.LayoutParams nlp = (FrameLayout.LayoutParams) navRow.getLayoutParams();
+            nlp.height = Math.max(1, navH);
+            nlp.topMargin = -pad;
+            navRow.setLayoutParams(nlp);
+            navRow.setVisibility(navH > 0 ? View.VISIBLE : View.GONE);
+            navRow.setMode("two-row".equals(mode), cornerFor(navH));
+        }
+        boolean navOnly = "nav-only".equals(mode);
+        if (controls != null) controls.setVisibility(navOnly ? View.GONE : View.VISIBLE);
+        if (navOnly && progress != null) progress.setVisibility(View.INVISIBLE);
+        if (navOnly && dots != null) dots.setVisibility(View.GONE);
+        if (!expanded && (heightAnim == null || !heightAnim.isRunning())) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) p.getLayoutParams();
+            int h = collapsedH();
+            if (lp.height != h) {
+                lp.height = h;
+                p.setLayoutParams(lp);
+            }
+            if (pillBg != null) pillBg.setCornerRadius(cornerFor(h));
+        } else if (expanded && pillBg != null) {
+            pillBg.setCornerRadius(dp(PILL_RADIUS_DP));
+        }
+        if (!quiet && !"expanded".equals(mode)) EventLog.add(this, "nav: row " + mode);
+        // The bottom edge normally stays put; place() also re-logs the measured rect.
+        place(false);
     }
 
     // ---------------------------------------------------------------- rendering
