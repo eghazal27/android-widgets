@@ -38,7 +38,7 @@ final class NavRow extends FrameLayout {
     private Runnable onExit;
     private boolean armed;
     private boolean fired;
-    private final Runnable disarm = () -> setArmed(false);
+    private final Runnable disarm = () -> { setArmed(false); EventLog.add(getContext(), "nav: exit disarmed (timeout)"); };
     private final Runnable reenable = this::resetExit;
     static final long CONFIRM_MS = 3000;
     private Icon shownIcon;
@@ -101,7 +101,7 @@ final class NavRow extends FrameLayout {
         exit.setOnClickListener(v -> {
             if (fired || onExit == null) return;
             v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
-            if (!armed) { setArmed(true); return; }
+            if (!armed) { setArmed(true); EventLog.add(getContext(), "nav: exit armed"); return; }
             fired = true;
             setArmed(false);
             exit.setEnabled(false);
