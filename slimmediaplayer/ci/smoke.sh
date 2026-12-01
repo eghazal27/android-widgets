@@ -13,7 +13,7 @@ OUT=smoke-out
 mkdir -p "$OUT"
 FAIL=0
 # Privacy canaries: notification text that must never reach the event log or logcat.
-CANARY='SmokeStreet|SmokeNotif|SmokePane|Turn left|Arrive 7|must stay at the bottom'
+CANARY='SmokeStreet|SmokeVoice|Exit navigation|SmokeNotif|SmokePane|Turn left|Arrive 7|must stay at the bottom'
 note() { echo "$*" | tee -a "$OUT/summary.txt"; }
 
 adb wait-for-device
@@ -203,7 +203,7 @@ for i in $(seq 1 20); do case "$(barstate)" in "bar shown"*|"bar back"*) break;;
 sleep 2
 note "  before nav: $(barstate)"
 # Keep it awake during the section (keyguard timeout): poke user activity every 4 s.
-( for i in $(seq 1 25); do adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; sleep 4; done ) &
+( for i in $(seq 1 45); do adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; sleep 4; done ) &
 KEEPAWAKE=$!
 rect_now() { eventlog | grep -m1 -oE 'rect: pill \[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | tr '\n' ' '; }
 rect_h() { set -- $1; [ $# -eq 4 ] && echo $(( $4 - $2 )) || echo 0; }
@@ -315,6 +315,65 @@ fi
 adb shell am start -n "$PKG/.TestPlayerActivity" --es nav off >/dev/null; sleep 1
 adb shell am start -n "$PKG/.TestPlayerActivity" >/dev/null; sleep 3
 note "  restored: $(barstate)"
+# Exit button: the fake notification has "Mute SmokeVoice" + "Exit navigation" actions (debug broadcasts).
+# First tap on the x only arms it ("End?"), the second sends the exit action -> notification cancelled.
+note "  -- exit button (x on the nav row, two taps)"
+EXIT_FAIL=""
+adb shell input keyevent KEYCODE_WAKEUP
+ex_mark=$(eventlog | head -1)
+since() { eventlog | awk -v f="$1" '$0==f{exit} {print}'; }
+r4=$(rect_now)
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav on >/dev/null
+wait_rect_change "$r4" >/dev/null
+xr=""
+for i in $(seq 1 16); do
+  xr=$(since "$ex_mark" | grep -m1 -oE 'rect: exit \[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | tr '\n' ' ')
+  [ -n "$xr" ] && break; sleep 0.5
+done
+navon2=$(since "$ex_mark" | grep -m1 -oE 'nav: on .*' || true)
+note "  ${navon2:-nav: on (no line)}"
+case "$navon2" in *"exit=title"*) ;; *) EXIT_FAIL="$EXIT_FAIL; exit action not matched by title";; esac
+note "  exit button rect: ${xr:-none}"
+if [ -n "$xr" ]; then
+  set -- $xr; ex=$(( ($1 + $3) / 2 )); ey=$(( ($2 + $4) / 2 ))
+  bw=$(python3 -c "print(round(($3-$1)/$DPX))"); bh=$(python3 -c "print(round(($4-$2)/$DPX))")
+  note "  exit button ${bw}x${bh} dp"
+  [ "$bw" -lt 40 ] && EXIT_FAIL="$EXIT_FAIL; exit button only ${bw} dp wide"
+  shot nav_exit_before 0 >/dev/null
+  # One tap only: arms for 3 s, then must fall back without sending anything.
+  # The keyguard's 10 s activity timeout can turn the screen off mid-test: a wake key right before
+  # each tap resets it (a tap on a dark screen does nothing).
+  ex_mark1=$(eventlog | head -1)
+  adb shell input keyevent KEYCODE_WAKEUP; sleep 0.5
+  adb shell input tap $ex $ey; sleep 0.6
+  adb exec-out screencap -p > "$OUT/nav_exit_armed.png"   # "End?" state
+  sleep 4
+  a0=$(since "$ex_mark1")
+  echo "$a0" | grep -qE 'test nav: exit received|nav: exit ->' && EXIT_FAIL="$EXIT_FAIL; a single tap fired the exit"
+  echo "$a0" | grep -qE 'nav: tap ->' && EXIT_FAIL="$EXIT_FAIL; tap on the x also opened Maps (row click)"
+  echo "$a0" | grep -q 'nav: off' && EXIT_FAIL="$EXIT_FAIL; nav row gone after a single tap"
+  # Two taps, the second well inside the 3 s window.
+  ex_mark2=$(eventlog | head -1)
+  adb shell input keyevent KEYCODE_WAKEUP; sleep 0.5
+  note "  before the two taps: $(adb shell dumpsys power | grep -m1 -oE 'mWakefulness=[A-Za-z]+')"
+  # No screencap in between: on the emulator it takes ~2 s and the confirm window is 3 s.
+  adb shell input tap $ex $ey; sleep 0.5
+  adb shell input tap $ex $ey; sleep 3
+  shot nav_exit_after 0 >/dev/null
+  a2=$(since "$ex_mark2")
+  echo "$a2" > "$OUT/nav_exit.new.txt"
+  note "  $(echo "$a2" | grep -m1 -oE 'nav: exit -> [a-z ]+' || echo 'nav: exit (no line)'); $(echo "$a2" | grep -m1 -oE 'test nav: exit received' || echo 'no test receipt'); $(echo "$a2" | grep -m1 -oE 'nav: off .*' || echo 'no nav: off')"
+  echo "$a2" | grep -q 'nav: exit -> sent' || EXIT_FAIL="$EXIT_FAIL; no 'nav: exit -> sent'"
+  echo "$a2" | grep -q 'test nav: exit received' || EXIT_FAIL="$EXIT_FAIL; exit broadcast not received"
+  echo "$a2" | grep -q 'nav: off' || EXIT_FAIL="$EXIT_FAIL; nav row did not go away ('nav: off')"
+  echo "$a2" | grep -q 'test nav: mute received' && EXIT_FAIL="$EXIT_FAIL; the wrong action (mute) was sent"
+  echo "$a2" | grep -qE 'nav: tap ->' && EXIT_FAIL="$EXIT_FAIL; tap on the x also opened Maps (row click)"
+  case "$(barstate)" in "bar shown"*|"bar back"*) ;; *) EXIT_FAIL="$EXIT_FAIL; media pill not up after the exit ($(barstate))";; esac
+else
+  EXIT_FAIL="$EXIT_FAIL; no 'rect: exit' line (x not shown)"
+fi
+[ -n "$EXIT_FAIL" ] && NAV_FAIL="$NAV_FAIL; exit button:${EXIT_FAIL#;}"
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav off >/dev/null; sleep 1
 kill $KEEPAWAKE 2>/dev/null; wait $KEEPAWAKE 2>/dev/null
 
 note "== notification shade"
@@ -542,7 +601,7 @@ need "$tnow" now "SlimMediaPlayer is active" "On your lock screen" "Lock-screen 
 gotab Player app_tab_player; tplayer=$GT
 need "$tplayer" player "Lock-screen player" "Show on the lock screen" "Using the pill" "Android's own media card"
 gotab Navigation app_tab_navigation; tnav=$GT
-need "$tnav" navigation "Turn-by-turn" "Google Maps" "Waze" "Hide Maps' own lock-screen card"
+need "$tnav" navigation "Turn-by-turn" "Google Maps" "Waze" "Show exit button" "Hide Maps' own lock-screen card"
 gotab Sleep app_tab_sleep; tsleep=$GT
 need "$tsleep" sleep "Double-tap to sleep" "Add widget to home screen" "Quick Settings tile" "Advanced"
 # Advanced expander open (look + its switches present).
@@ -645,7 +704,7 @@ case "$band" in ok*) note "ok   pill in the bottom band: ${band#ok }";;
   *) note "FAIL ${band#FAIL }"; FAIL=1;; esac
 case "$band2" in ok*) note "ok   pill still in the bottom band with a notification";;
   *) note "warn with a notification: $band2";; esac
-if [ -z "$NAV_FAIL" ]; then note "ok   nav row: on/off, +${grow} dp, two-row + nav-only, bottom band, look-alike ignored"
+if [ -z "$NAV_FAIL" ]; then note "ok   nav row: on/off, +${grow} dp, two-row + nav-only, bottom band, look-alike ignored, exit button (2 taps -> sent, nav off)"
 else note "FAIL nav row${NAV_FAIL}"; FAIL=1; fi
 [ -n "$NAV_WARN" ] && note "warn nav row${NAV_WARN}"
 # Privacy: the event log (every checkpoint copy) and the app's logcat lines carry no notification /

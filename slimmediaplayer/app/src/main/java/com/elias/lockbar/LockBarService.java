@@ -273,6 +273,8 @@ public class LockBarService extends AccessibilityService {
     private NavState nav;
     private NavRow navRow;
     private String navMode = "";
+    private boolean navShownBefore;
+    private String lastExitRectLog;
     private final Runnable navSink = () -> { nav = MediaListener.current(); refresh(); };
     private View pill;
     private GradientDrawable pillBg;
@@ -439,6 +441,7 @@ public class LockBarService extends AccessibilityService {
                 lastRectLog = line;
                 EventLog.add(LockBarService.this, "rect: pill " + line);
             }
+            logExitRect();
         }
     };
     /** While the bar is visible: notice the keyguard going away without waiting for an event. */
@@ -2233,6 +2236,18 @@ public class LockBarService extends AccessibilityService {
         return current != null ? dp(BAR_HEIGHT_DP) + dp(NAV_ROW_DP) : dp(NAV_ONLY_DP);
     }
 
+    /** "rect: exit [l,t][r,b]" for the nav row's end button (smoke test taps it); bounds only. */
+    private void logExitRect() {
+        View x = navRow == null || navRow.getVisibility() != View.VISIBLE ? null : navRow.exitButton();
+        if (x == null) { lastExitRectLog = null; return; }
+        int[] loc = new int[2];
+        x.getLocationOnScreen(loc);
+        String line = "[" + loc[0] + "," + loc[1] + "][" + (loc[0] + x.getWidth()) + "," + (loc[1] + x.getHeight()) + "]";
+        if (line.equals(lastExitRectLog)) return;
+        lastExitRectLog = line;
+        EventLog.add(this, "rect: exit " + line);
+    }
+
     private int cornerFor(int h) {
         return Math.min(dp(PILL_RADIUS_DP), h / 2);
     }
@@ -2253,7 +2268,14 @@ public class LockBarService extends AccessibilityService {
             p.addView(navRow, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, dp(NAV_ROW_DP), Gravity.TOP));
         }
-        if (navRow != null && nav != null) navRow.bind(nav);
+        if (navRow != null && nav != null) {
+            navRow.bind(nav);
+            if (!navShownBefore) navRow.resetExit();
+            navRow.setExit(nav.exitIntent != null && prefs != null
+                            && prefs.getBoolean(MediaListener.PREF_NAV_EXIT, true),
+                    () -> NavLauncher.exit(this, nav));
+        }
+        navShownBefore = nav != null;
         if (mode.equals(navMode)) return;
         boolean quiet = navMode.isEmpty() && "media".equals(mode);
         navMode = mode;

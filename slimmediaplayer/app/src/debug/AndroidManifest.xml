@@ -9,5 +9,9 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Target of the fake navigation notification's "Exit navigation" / "Mute" actions. -->
+        <receiver
+            android:name=".NavExitTestReceiver"
+            android:exported="false" />
     </application>
 </manifest>

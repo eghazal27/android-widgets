@@ -25,6 +25,8 @@ public class MediaListener extends NotificationListenerService {
     static final String WAZE = "com.waze";
     static final String PREF_NAV = "nav_maps";
     static final String PREF_WAZE = "nav_waze";
+    /** "Show exit button" on the nav row (Navigation tab), default on. */
+    static final String PREF_NAV_EXIT = "nav_exit";
     private static final long UPDATE_LOG_MS = 10_000;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());

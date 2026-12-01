@@ -31,6 +31,16 @@ final class NavRow extends FrameLayout {
     private final TextView eta;
     private final View divider;
     private final Line line;
+    /** "×" end button (touch target 48 dp wide x row height) and its visible chip. */
+    private final FrameLayout exit;
+    private final TextView exitChip;
+    private final android.graphics.drawable.GradientDrawable chipBg;
+    private Runnable onExit;
+    private boolean armed;
+    private boolean fired;
+    private final Runnable disarm = () -> setArmed(false);
+    private final Runnable reenable = this::resetExit;
+    static final long CONFIRM_MS = 3000;
     private Icon shownIcon;
     private String shownPkg;
     private boolean iconDone;
@@ -41,6 +51,7 @@ final class NavRow extends FrameLayout {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(18), 0, dp(18), 0);
+        row.setClipToPadding(false); // the exit chip reaches into the end padding
         addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         arrow = new ImageView(c);
@@ -65,6 +76,47 @@ final class NavRow extends FrameLayout {
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         eLp.setMarginStart(dp(8));
         row.addView(eta, eLp);
+
+        exit = new FrameLayout(c);
+        exit.setClickable(true);
+        exit.setFocusable(true);
+        exit.setContentDescription("Exit navigation");
+        exit.setVisibility(GONE);
+        exitChip = new TextView(c);
+        exitChip.setGravity(Gravity.CENTER);
+        exitChip.setIncludeFontPadding(false);
+        exitChip.setSingleLine(true);
+        exitChip.setTextColor(0xE6FFFFFF);
+        chipBg = new android.graphics.drawable.GradientDrawable();
+        chipBg.setCornerRadius(dp(14));
+        exitChip.setBackground(chipBg);
+        exitChip.setMinWidth(dp(26));
+        exitChip.setMinHeight(dp(26));
+        exitChip.setPadding(dp(6), 0, dp(6), 0);
+        LayoutParams cLp = new LayoutParams(LayoutParams.WRAP_CONTENT, dp(26), Gravity.CENTER);
+        cLp.leftMargin = dp(4);
+        cLp.rightMargin = dp(4);
+        exit.addView(exitChip, cLp);
+        exit.setMinimumWidth(dp(48));
+        exit.setOnClickListener(v -> {
+            if (fired || onExit == null) return;
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
+            if (!armed) { setArmed(true); return; }
+            fired = true;
+            setArmed(false);
+            exit.setEnabled(false);
+            exit.setAlpha(0.5f);
+            onExit.run();
+            // Normally the notification goes away; if the app ignored it, allow another try.
+            postDelayed(reenable, 5000);
+        });
+        setArmed(false);
+        // Wraps the chip (min 48 dp): "End?" grows the button towards the start, its end edge stays put.
+        LinearLayout.LayoutParams xLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT);
+        xLp.setMarginStart(dp(2));
+        xLp.setMarginEnd(-dp(10)); // into the row's end padding: the chip lines up with the pill's edge
+        row.addView(exit, xLp);
 
         divider = new View(c);
         divider.setBackgroundColor(0x30FFFFFF);
@@ -103,6 +155,57 @@ final class NavRow extends FrameLayout {
             lp.rightMargin = inset;
             lp.bottomMargin = twoRow ? 0 : dp(4);
             line.setLayoutParams(lp);
+        }
+    }
+
+    /** Shows / hides the end button. onFire runs on the second tap within CONFIRM_MS. */
+    void setExit(boolean show, Runnable onFire) {
+        onExit = onFire;
+        int v = show ? VISIBLE : GONE;
+        if (exit.getVisibility() != v) {
+            exit.setVisibility(v);
+            if (!show) {
+                setArmed(false);
+                fired = false;
+                exit.setEnabled(true);
+                exit.setAlpha(1f);
+            }
+        }
+    }
+
+    /** The end button if shown (for the rect log), else null. */
+    View exitButton() {
+        return exit.getVisibility() == VISIBLE && exit.isLaidOut() ? exit : null;
+    }
+
+    /** New navigation (a different notification): the button may be used again. */
+    void resetExit() {
+        removeCallbacks(reenable);
+        fired = false;
+        exit.setEnabled(true);
+        exit.setAlpha(1f);
+        setArmed(false);
+    }
+
+    private void setArmed(boolean a) {
+        armed = a;
+        removeCallbacks(disarm);
+        if (a) {
+            exitChip.setText("End?");
+            exitChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            exitChip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            exitChip.setTextColor(Color.WHITE);
+            chipBg.setColor(0xF0D93025);
+            exit.setContentDescription("Tap again to exit navigation");
+            exit.announceForAccessibility("Tap again to exit navigation");
+            postDelayed(disarm, CONFIRM_MS);
+        } else {
+            exitChip.setText("\u00D7");
+            exitChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            exitChip.setTypeface(Typeface.DEFAULT);
+            exitChip.setTextColor(0xE6FFFFFF);
+            chipBg.setColor(0x26FFFFFF);
+            exit.setContentDescription("Exit navigation");
         }
     }
 

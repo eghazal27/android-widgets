@@ -95,7 +95,7 @@ public class TestPlayerActivity extends Activity {
                 .build());
     }
 
-    private static final int NAV_ID = 4712;
+    static final int NAV_ID = 4712;
 
     /** `--es nav on|off`: posts / cancels a Maps-like ongoing navigation notification. */
     private void nav(boolean on) {
@@ -114,6 +114,12 @@ public class TestPlayerActivity extends Activity {
                 .setContentIntent(android.app.PendingIntent.getActivity(this, 0,
                         new android.content.Intent(this, MainActivity.class),
                         android.app.PendingIntent.FLAG_IMMUTABLE));
+        // Like Maps: a non-exit action first ("Mute ..."), then "Exit navigation". Both are debug
+        // broadcasts (NavExitTestReceiver); the exit one cancels this notification.
+        nb.addAction(new android.app.Notification.Action.Builder(null, "Mute SmokeVoice",
+                NavExitTestReceiver.pending(this, "mute")).build());
+        nb.addAction(new android.app.Notification.Action.Builder(null, "Exit navigation",
+                NavExitTestReceiver.pending(this, "exit")).build());
         trafficProgress(nb);
         nm.notify(NAV_ID, nb.build());
     }
