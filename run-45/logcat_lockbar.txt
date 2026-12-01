@@ -1,0 +1,159 @@
+sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+ids+: legacy_window_root,notification_panel,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area,mobile_combo,battery
+ids+: keyguard_indication_text_bottom
+shade: off nodes=11
+place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+bar shown over lock screen
+screen event: android.intent.action.SCREEN_OFF
+sysui: shade
+sysui: lock screen
+win: app=false keyguardWin=true leaving=false
+ids+: device_entry_icon_view,device_entry_icon_fg,wifi_signal
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+screen event: android.intent.action.SCREEN_ON
+rect: pill [151,1808][929,1955] of 1080x2400
+screen event: android.intent.action.SCREEN_OFF
+screen event: android.intent.action.SCREEN_ON
+screen event: android.intent.action.SCREEN_OFF
+screen event: android.intent.action.SCREEN_ON
+bar hidden
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+win: app=false keyguardWin=true leaving=false
+ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+shade: off nodes=13
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+bar shown over lock screen
+service connected
+rect: pill [151,1808][929,1955] of 1080x2400
+screen event: android.intent.action.SCREEN_OFF
+screen event: android.intent.action.SCREEN_ON
+ids+: notification_stack_scroller,lockscreen_clock_view,expandableNotificationRow
+screen event: android.intent.action.SCREEN_OFF
+screen event: android.intent.action.SCREEN_ON
+sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+service connected
+sysui: lock screen
+screen event: android.intent.action.SCREEN_ON
+screen event: android.intent.action.SCREEN_OFF
+screen event: android.intent.action.SCREEN_ON
+sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+service connected
+sysui: lock screen
+sessions: com.google.android.googlequicksearchbox NONE LOCAL; com.elias.lockbar PLAYING LOCAL; 
+using: com.elias.lockbar
+win: app=false keyguardWin=true leaving=false
+ids+: legacy_window_root,notification_panel,device_entry_icon_view,notification_stack_scroller,lockscreen_clock_view,date,keyguard_carrier_text,system_icons
+ids+: keyguard_bottom_area,device_entry_icon_fg,expandableNotificationRow,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+shade: off nodes=16
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+bar shown over lock screen
+rect: pill [151,1808][929,1955] of 1080x2400
+sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+service connected
+sysui: lock screen
+screen event: android.intent.action.SCREEN_OFF
+screen event: android.intent.action.SCREEN_ON
+sysui: other
+screen event: android.intent.action.DREAMING_STARTED
+sysui: lock screen
+screen event: android.intent.action.DREAMING_STOPPED
+sessions: com.google.android.googlequicksearchbox NONE LOCAL; com.elias.lockbar PAUSED LOCAL; 
+using: com.elias.lockbar
+win: app=false keyguardWin=true leaving=false
+ids+: legacy_window_root,notification_panel,device_entry_icon_view,notification_stack_scroller,lockscreen_clock_view,date,keyguard_carrier_text,system_icons
+ids+: keyguard_bottom_area,device_entry_icon_fg,expandableNotificationRow,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+shade: off nodes=15
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+bar shown over lock screen
+rect: pill [151,1808][929,1955] of 1080x2400
+ids+: keyguard_security_container,pinEntry,key1,key2,key3,digit_text
+ids+: key4,key5,key6,key7,key8,key9,delete_button,key0,key_enter,emergency_call_button
+shade: on (bouncer keypad keys=10) nodes=27
+bar hidden (shade)
+shade: off nodes=20
+bar hidden
+sleep: widget double-tap -> ok
+sysui: shade
+screen event: android.intent.action.SCREEN_OFF
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+bar shown over lock screen
+sysui: lock screen
+shade: on (bouncer keypad keys=9) nodes=27
+bar hidden (shade)
+screen event: android.intent.action.SCREEN_ON
+shade: off nodes=1
+bar hidden
+sysui: shade
+sleep: tile -> ok
+sysui: lock screen
+screen event: android.intent.action.SCREEN_OFF
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+bar shown over lock screen
+screen event: android.intent.action.SCREEN_ON
+rect: pill [151,1808][929,1955] of 1080x2400
+shade: on (bouncer keypad keys=10) nodes=27
+bar hidden (shade)
+shade: off nodes=22
+bar back
+bar hidden
+dts: attached (home)
+dts: outside #1 dt=-1
+dts: outside #2 dt=156
+sleep: dts home -> ok
+dts: detached
+sysui: shade
+sysui: lock screen
+screen event: android.intent.action.SCREEN_OFF
+sessions: com.google.android.googlequicksearchbox NONE LOCAL; com.elias.lockbar PLAYING LOCAL; 
+screen event: android.intent.action.SCREEN_ON
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+bar shown over lock screen
+bar hidden (off)
+place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+bar shown over lock screen
+rect: pill [151,1808][929,1955] of 1080x2400
+shade: on (bouncer keypad keys=7) nodes=24
+bar hidden (shade)
+shade: off nodes=17
+bar hidden
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+using: com.elias.lockbar
+service connected
+sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+service connected
