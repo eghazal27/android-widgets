@@ -8,6 +8,9 @@ import android.service.quicksettings.TileService;
 /** Quick-settings tile "Snapshot". */
 public class CaptureTile extends TileService {
     @Override
+    public void onTileAdded() { onStartListening(); }
+
+    @Override
     public void onStartListening() {
         Tile t = getQsTile();
         if (t == null) return;

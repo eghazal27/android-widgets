@@ -182,10 +182,37 @@ public class SnapService extends AccessibilityService implements SensorEventList
         main.postDelayed(captureWatchdog, CAPTURE_TIMEOUT_MS);
         if ("tile".equals(trigger) || "notification".equals(trigger)) {
             performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
-            main.postDelayed(() -> captureStep(trigger), 450);
+            main.postDelayed(() -> waitShadeGone(trigger, SystemClock.uptimeMillis() + 2000), 450);
         } else {
             captureStep(trigger);
         }
+    }
+
+    /** The shade (incl. expanded QS) can still be up after 450 ms: re-dismiss and poll until it is gone. */
+    private void waitShadeGone(String trigger, long deadline) {
+        if (!shadeShowing() || SystemClock.uptimeMillis() > deadline) {
+            if (shadeShowing()) EventLog.add(this, "shade: still showing at capture");
+            captureStep(trigger);
+            return;
+        }
+        performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
+        main.postDelayed(() -> waitShadeGone(trigger, deadline), 150);
+    }
+
+    /** A SystemUI window covering more than half the screen (notification shade / QS). */
+    private boolean shadeShowing() {
+        try {
+            int h = wm.getCurrentWindowMetrics().getBounds().height();
+            Rect r = new Rect();
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                w.getBoundsInScreen(r);
+                if (r.height() < h / 2) continue;
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root != null && "com.android.systemui".contentEquals(root.getPackageName())) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
     }
 
     private void captureStep(String trigger) {
