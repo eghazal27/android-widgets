@@ -1,0 +1,42 @@
+12:47:54  rect: pill [151,1982][929,2098] of 1080x2400
+12:47:53  nav: row nav-only
+12:47:53  bar shown over lock screen
+12:47:53  place: bottom pill at 82%-87% (fallback) px=[151,1982][929,2098] of 1080x2400
+12:47:53  nav: on (self; title text arrow progress=30/100 segments=3 eta=yes dist=yes)
+12:47:50  bar hidden (no session)
+12:47:50  nothing worth showing
+12:47:50  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+12:47:41  rect: pill [151,1966][929,2113] of 1080x2400
+12:47:40  place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+12:47:40  nav: row media
+12:47:40  nav: off (removed)
+12:47:32  rect: pill [151,1922][929,2158] of 1080x2400
+12:47:30  place: bottom pill at 80%-89% (fallback) px=[151,1922][929,2158] of 1080x2400
+12:47:30  nav: row two-row
+12:47:30  nav: on (self; title text arrow progress=30/100 segments=3 eta=yes dist=yes)
+12:47:21  ids+: notification_stack_scroller,lockscreen_clock_view,expandableNotificationRow
+12:47:11  rect: pill [151,1966][929,2113] of 1080x2400
+12:47:10  service connected
+12:47:10  bar shown over lock screen
+12:47:10  place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+12:47:10  shade: off nodes=12
+12:47:10  ids+: battery,keyguard_indication_text_bottom
+12:47:10  ids+: legacy_window_root,notification_panel,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area,wifi_signal,mobile_combo
+12:47:10  win: app=false keyguardWin=true leaving=false
+12:47:10  using: com.elias.lockbar
+12:47:10  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+12:47:09  bar hidden
+12:46:47  rect: pill [151,1966][929,2113] of 1080x2400
+12:46:43  bar shown over lock screen
+12:46:43  place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+12:46:43  shade: off nodes=13
+12:46:43  ids+: keyguard_bottom_area,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+12:46:43  ids+: legacy_window_root,notification_panel,udfps_accessibility_overlay,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons
+12:46:43  win: app=false keyguardWin=true leaving=false
+12:46:40  sysui: lock screen
+12:46:40  sysui: shade
+12:46:36  using: com.elias.lockbar
+12:46:36  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+12:46:30  service connected
+12:46:29  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
