@@ -1,0 +1,132 @@
+name: snapshot
+
+on:
+  push:
+    # Any branch builds + runs the emulator smoke test; only main publishes (see the publish job).
+    branches: ['**']
+    paths: ['snapshot/**', '.github/workflows/snapshot.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish the APK as a release
+
+concurrency:
+  group: snapshot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      build_number: ${{ steps.bn.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Show preinstalled Android SDK
+        run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms"
+
+      # Build number = this workflow's own run number (independent of slimmediaplayer's).
+      - name: Set build number
+        id: bn
+        run: |
+          echo "BUILD_NUMBER=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "build_number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK
+        run: gradle -p snapshot assembleDebug --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: cp snapshot/app/build/outputs/apk/debug/app-debug.apk snapshot.apk
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: snapshot-apk
+          path: snapshot.apk
+
+  # Emulator smoke test: a build is only published if this passes (see snapshot/ci/smoke.sh).
+  smoke-test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: snapshot-apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Pillow (pixel checks)
+        run: python3 -m pip install --user --break-system-packages pillow || python3 -m pip install --user pillow
+
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash snapshot/ci/smoke.sh snapshot.apk
+
+      # Results also go to the "smoke-results-snapshot" branch (one folder per run) so they can be
+      # read with plain git, where downloading Actions artifacts isn't possible.
+      - name: Push smoke results to branch
+        if: always()
+        run: |
+          [ -d smoke-out ] || exit 0
+          git config user.name "smoke-bot"; git config user.email "smoke-bot@users.noreply.github.com"
+          mv smoke-out /tmp/smoke-out
+          git fetch --depth=1 origin smoke-results-snapshot:smoke-results-snapshot 2>/dev/null && git checkout smoke-results-snapshot || git checkout --orphan smoke-results-snapshot
+          git rm -rq --cached . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name 'run-*' -exec rm -rf {} +
+          ls -d run-* 2>/dev/null | sort -t- -k2 -n | head -n -5 | xargs -r rm -rf   # keep the last few runs
+          cp -r /tmp/smoke-out "run-${GITHUB_RUN_NUMBER}"
+          git add -A run-*
+          git commit -qm "smoke results run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})"
+          git push -f origin smoke-results-snapshot
+
+      - name: Upload smoke results
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: smoke-out
+          path: smoke-out/
+
+  publish:
+    needs: [build, smoke-test]
+    # Review branches stop after the smoke test; Fable reviews, then merge to main to release.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: snapshot-apk
+
+      # One stable download link for the phone: always replaced by the latest build.
+      - name: Publish "snapshot-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_NUMBER: ${{ needs.build.outputs.build_number }}
+        run: |
+          gh release delete snapshot-latest --yes --cleanup-tag || true
+          gh release create snapshot-latest snapshot.apk \
+            --title "Snapshot build ${BUILD_NUMBER}" \
+            --notes "versionCode=${BUILD_NUMBER} · built from ${GITHUB_SHA::7}, emulator smoke test passed. Install once from this page; after that use 'Check for updates' in the app." \
+            --prerelease
