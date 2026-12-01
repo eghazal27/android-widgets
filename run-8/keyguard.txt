@@ -1,0 +1,5 @@
+    mKeyguardOccluded=false mKeyguardOccludedChanged=false mPendingKeyguardOccluded=false
+    KeyguardServiceDelegate
+      deviceHasKeyguard=true
+      KeyguardStateMonitor
+    mKeyguardDrawComplete=true mWindowManagerDrawComplete=true

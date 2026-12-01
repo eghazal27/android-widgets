@@ -1,0 +1,1 @@
+13:24:48  capture: test app=com.google.android.apps.nexuslauncher label=Home screen

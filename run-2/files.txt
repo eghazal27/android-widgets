@@ -1,9 +1,0 @@
-/sdcard/Pictures/Snapshot:
-Home screen
-Settings
-
-/sdcard/Pictures/Snapshot/Home screen:
-Snapshot_20261201-101620.png
-
-/sdcard/Pictures/Snapshot/Settings:
-Snapshot_20261201-101610.png
