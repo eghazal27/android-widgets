@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
     private static final int GRID_COLS = 3;
     private static final int GROUP_PREVIEW = 6;   // thumbnails per app before "Show all"
     private static final int GALLERY_LIMIT = 300;
+    private static final float THUMB_RATIO = 1.7f;   // height / width of a gallery cell
 
     private Ui ui;
     private SharedPreferences prefs;
@@ -752,12 +753,12 @@ public class MainActivity extends Activity {
         return card;
     }
 
-    /** Square, rounded thumbnail; loads in the background (cached). */
+    /** Portrait (phone-shaped), rounded thumbnail; loads in the background (cached). */
     private View thumb(Shot s) {
         ImageView iv = new ImageView(this) {
             @Override protected void onMeasure(int w, int h) {
                 super.onMeasure(w, w);
-                setMeasuredDimension(getMeasuredWidth(), getMeasuredWidth());
+                setMeasuredDimension(getMeasuredWidth(), Math.round(getMeasuredWidth() * THUMB_RATIO));
             }
         };
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -778,7 +779,7 @@ public class MainActivity extends Activity {
                 if (gen != galleryGen) return;
                 Bitmap b = null;
                 try {
-                    b = getContentResolver().loadThumbnail(s.uri, new Size(ui.dp(128), ui.dp(128)), null);
+                    b = getContentResolver().loadThumbnail(s.uri, new Size(ui.dp(128), Math.round(ui.dp(128) * THUMB_RATIO)), null);
                 } catch (Exception ignored) { }
                 if (b == null) return;
                 thumbs.put(s.id, b);

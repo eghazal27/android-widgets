@@ -87,6 +87,8 @@ public class SnapService extends AccessibilityService implements SensorEventList
     private boolean inFlight;
     private boolean retried;
     private String lastPkg;
+    /** Snapshot's own screen is the top app window: the floating button hides (the app has its own). */
+    private boolean ownAppFront;
     private SensorManager sensors;
     private boolean shakeRegistered;
     private long peak1, lastShake;
@@ -149,6 +151,10 @@ public class SnapService extends AccessibilityService implements SensorEventList
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
+        int type = e.getEventType();
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            ownAppFront = getPackageName().equals(topAppPackage());
+        }
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null) {
             String p = e.getPackageName().toString();
             if (!p.equals(getPackageName())) lastPkg = p;
@@ -326,6 +332,21 @@ public class SnapService extends AccessibilityService implements SensorEventList
         }
     }
 
+    /** Package of the topmost TYPE_APPLICATION window, or null. */
+    private String topAppPackage() {
+        try {
+            AccessibilityWindowInfo top = null;
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                if (top == null || w.getLayer() > top.getLayer()) top = w;
+            }
+            AccessibilityNodeInfo root = top == null ? null : top.getRoot();
+            return root == null || root.getPackageName() == null ? null : root.getPackageName().toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** Topmost application window's package; falls back to the last window-state event. */
     private String foregroundPackage() {
         try {
@@ -434,7 +455,7 @@ public class SnapService extends AccessibilityService implements SensorEventList
     private void refreshButton() {
         if (button == null) return;
         boolean locked = getSystemService(KeyguardManager.class).isKeyguardLocked();
-        boolean show = !locked && preview == null && !inFlight;
+        boolean show = !locked && preview == null && !inFlight && !ownAppFront;
         int v = show ? View.VISIBLE : View.INVISIBLE;
         if (button.getVisibility() != v) button.setVisibility(v);
     }
