@@ -1,0 +1,45 @@
+a11y attempt 1: null
+a11y attempt 2: com.elias.snapshot/com.elias.snapshot.SnapService
+     Bound services:{Service[label=Snapshot, feedbackType[FEEDBACK_GENERIC], capabilities=129, eventTypes=[TYPE_WINDOW_STATE_CHANGED, TYPE_WINDOWS_CHANGED], notificationTimeout=100, requestA11yBtn=false]}
+     Enabled services:{{com.elias.snapshot/com.elias.snapshot.SnapService}}
+[com.google.android.tts][com.google.android.as][com.google.android.inputmethod.latin][com.google.android.googlequicksearchbox][com.google.android.apps.wellbeing][com.google.android.googlequicksearchbox][com.elias.snapshot][com.google.android.apps.nexuslauncher]}]
+A11yWindow[AccessibilityWindowInfo[title=SnapshotButton, displayId=0, id=9, taskId=-1, type=TYPE_ACCESSIBILITY_OVERLAY, layer=2, region=SkRegion((964,928,1080,1044)), bounds=Rect(964, 928 - 1080, 1044), focused=false, active=false, pictureInPicture=false, transitionTime=52255, hasParent=false, isAnchored=false, hasChildren=false]]
+wm size: 1080x2400
+== Settings in front, sentinel on
+button rect: 964 928 1080 1044 
+live screen magenta fraction in rect: 1.000
+ok   button visible on the live screen (sentinel pixels)
+== capture (test hook)
+10:26:50  capture: test app=com.android.settings label=Settings
+saved: Pictures/Snapshot/Settings/Snapshot_20261201-102651.png 1080x2400 1051 ms
+ok   saved: line logged
+ok   preview: shown logged
+newest file in Settings/: Snapshot_20261201-102651.png (before: 0)
+ok   file exists under Pictures/Snapshot/Settings/
+saved png: 1080x2400 content
+ok   PNG size == wm size (1080x2400)
+ok   PNG not uniformly black
+saved png magenta fraction in rect: 0.000
+ok   button hidden in the saved PNG
+== delete_last
+ok   delete_last removed Snapshot_20261201-102651.png
+== notification
+ok   ongoing notification with a Capture action (dumpsys)
+  10:27:06  test: notification action fired
+ok   Capture action PendingIntent fired -> capture: notification + saved: (new lines only)
+  files in Settings/: 0 -> 1
+== quick-settings tile (shade open)
+  shade-open vs baseline diff: 194.2
+10:27:22  capture: tile app=com.android.settings label=Settings
+ok   tile click -> capture: tile + saved: (new lines only)
+  tile PNG vs baseline diff: 194.6
+FAIL shade not in the tile capture (shade was open: diff 194.2; saved diff 194.6)
+== home screen
+10:27:35  capture: test app=com.google.android.apps.nexuslauncher label=Home screen
+ok   home-screen capture saved in 'Home screen/'
+== lock screen (delayed test-hook capture)
+  keyguard: isKeyguardShowing=true
+10:27:57  capture: test app=keyguard label=Lock screen
+ok   lock-screen capture saved in 'Lock screen/' (app saw keyguard locked)
+== verdict
+result: FAIL
