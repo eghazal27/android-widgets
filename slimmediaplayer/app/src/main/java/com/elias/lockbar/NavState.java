@@ -23,6 +23,7 @@ final class NavState {
     private static final int FLAG_PROMOTED_ONGOING = 0x00040000;
     private static final String EXTRA_SHORT_CRITICAL = "android.shortCriticalText";
     private static final String EXTRA_SEGMENTS = "android.progressSegments";
+    private static final String EXTRA_POINTS = "android.progressPoints";
     private static final String SEP = " · ";
     private static final Pattern ETA = Pattern.compile("(\\d{1,2}[:.]\\d{2})(\\s?[AP]M)?");
 
@@ -37,6 +38,11 @@ final class NavState {
     final int progress;
     final int max;
     final PendingIntent contentIntent;
+    /** ProgressStyle (API 36) traffic segments / points: lengths, positions and colours; null if none. */
+    final int[] segLen;
+    final int[] segColor;
+    final int[] pointPos;
+    final int[] pointColor;
     // Derived for display.
     final String distance;
     final String instruction;
@@ -62,18 +68,25 @@ final class NavState {
                 p = x.getInt(Notification.EXTRA_PROGRESS, 0);
                 m = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0);
             } catch (RuntimeException ignored) { }
-            if (m <= 0) {
-                // ProgressStyle (API 36): segments with a "length" each, position in "android.progress".
-                try {
-                    ArrayList<Bundle> segs = x.getParcelableArrayList(EXTRA_SEGMENTS, Bundle.class);
-                    if (segs != null) {
-                        int sum = 0;
-                        for (Bundle b : segs) if (b != null) sum += Math.max(0, b.getInt("length", 0));
-                        if (sum > 0) { m = sum; p = x.getInt(Notification.EXTRA_PROGRESS, 0); }
-                    }
-                } catch (RuntimeException ignored) { }
+        }
+        // ProgressStyle bundles (Notification.ProgressStyle.Segment/Point.toBundle):
+        // "length" / "position", "colorInt", "id". Segments define max; they win over EXTRA_PROGRESS_MAX.
+        int[][] seg = bundles(x, EXTRA_SEGMENTS, "length");
+        int[][] pts = bundles(x, EXTRA_POINTS, "position");
+        if (seg != null) {
+            int sum = 0;
+            for (int l : seg[0]) sum += l;
+            if (sum > 0) {
+                m = sum;
+                try { p = x.getInt(Notification.EXTRA_PROGRESS, 0); } catch (RuntimeException ignored) { }
+            } else {
+                seg = null;
             }
         }
+        segLen = seg == null ? null : seg[0];
+        segColor = seg == null ? null : seg[1];
+        pointPos = pts == null ? null : pts[0];
+        pointColor = pts == null ? null : pts[1];
         if (m > 0) p = Math.max(0, Math.min(p, m)); else p = 0;
         progress = p;
         max = m;
@@ -119,6 +132,26 @@ final class NavState {
         }
     }
 
+    /** {values, colours} from a list of ProgressStyle bundles, or null. */
+    private static int[][] bundles(Bundle x, String key, String valueKey) {
+        if (x == null) return null;
+        try {
+            ArrayList<Bundle> list = x.getParcelableArrayList(key, Bundle.class);
+            if (list == null || list.isEmpty()) return null;
+            int n = Math.min(list.size(), 64);
+            int[] v = new int[n], c = new int[n];
+            for (int i = 0; i < n; i++) {
+                Bundle b = list.get(i);
+                if (b == null) continue;
+                v[i] = Math.max(0, b.getInt(valueKey, 0));
+                c[i] = b.getInt("colorInt", 0);
+            }
+            return new int[][] { v, c };
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     private static String str(Bundle x, String k) {
         if (x == null) return null;
         try {
@@ -145,6 +178,8 @@ final class NavState {
         if (text != null) sb.append(" text");
         if (arrow != null) sb.append(" arrow");
         if (max > 0) sb.append(" progress=").append(progress).append('/').append(max);
+        if (segLen != null) sb.append(" segments=").append(segLen.length);
+        if (pointPos != null) sb.append(" points=").append(pointPos.length);
         sb.append(" eta=").append(eta != null ? "yes" : "no");
         sb.append(" dist=").append(distance != null ? "yes" : "no");
         return sb.toString();
@@ -159,6 +194,8 @@ final class NavState {
         if (!Objects.equals(eta, o.eta)) sb.append("eta ");
         if (progress != o.progress || max != o.max) sb.append("progress ");
         if ((arrow == null) != (o.arrow == null)) sb.append("arrow ");
+        if (!java.util.Arrays.equals(segLen, o.segLen) || !java.util.Arrays.equals(segColor, o.segColor)
+                || !java.util.Arrays.equals(pointPos, o.pointPos)) sb.append("segments ");
         return sb.toString().trim();
     }
 }

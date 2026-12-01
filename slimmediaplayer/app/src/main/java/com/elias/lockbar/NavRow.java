@@ -75,7 +75,7 @@ final class NavRow extends FrameLayout {
 
         line = new Line(c);
         line.setVisibility(GONE);
-        addView(line, new LayoutParams(LayoutParams.MATCH_PARENT, dp(2), Gravity.BOTTOM));
+        addView(line, new LayoutParams(LayoutParams.MATCH_PARENT, dp(8), Gravity.BOTTOM));
         setClickable(true);
         setContentDescription("Navigation, open Maps");
     }
@@ -112,7 +112,7 @@ final class NavRow extends FrameLayout {
         setText(instr, s.instruction);
         setText(eta, s.eta);
         if (s.max > 0) {
-            line.setFraction(s.progress / (float) s.max);
+            line.set(s.progress / (float) s.max, s);
             if (line.getVisibility() != VISIBLE) line.setVisibility(VISIBLE);
         } else if (line.getVisibility() != GONE) {
             line.setVisibility(GONE);
@@ -164,25 +164,71 @@ final class NavRow extends FrameLayout {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
-    /** 2 dp rounded progress line. */
+    /**
+     * Progress along the row's bottom edge: Maps' traffic-coloured segments (ProgressStyle, each as
+     * long as its share of the route) with a position dot, or a plain 2 dp line without segments.
+     */
     private static final class Line extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float fraction = -1f;
+        private int[] segLen, segColor, pointPos, pointColor;
+        private int max;
 
         Line(Context c) { super(c); }
 
-        void setFraction(float f) {
+        void set(float f, NavState s) {
             f = Math.max(0f, Math.min(1f, f));
-            if (f != fraction) { fraction = f; invalidate(); }
+            boolean same = f == fraction && max == s.max
+                    && java.util.Arrays.equals(segLen, s.segLen) && java.util.Arrays.equals(segColor, s.segColor)
+                    && java.util.Arrays.equals(pointPos, s.pointPos) && java.util.Arrays.equals(pointColor, s.pointColor);
+            if (same) return;
+            fraction = f;
+            max = s.max;
+            segLen = s.segLen;
+            segColor = s.segColor;
+            pointPos = s.pointPos;
+            pointColor = s.pointColor;
+            invalidate();
         }
+
+        private float dpf(float v) { return v * getResources().getDisplayMetrics().density; }
 
         @Override protected void onDraw(Canvas canvas) {
             int w = getWidth(), h = getHeight();
-            float r = h / 2f;
-            paint.setColor(0x33FFFFFF);
-            canvas.drawRoundRect(0, 0, w, h, r, r, paint);
-            paint.setColor(0xE6FFFFFF);
-            if (fraction > 0f) canvas.drawRoundRect(0, 0, Math.max(h, w * fraction), h, r, r, paint);
+            float cy = h / 2f;
+            if (segLen == null) {
+                float t = dpf(2), r = t / 2f;
+                paint.setColor(0x33FFFFFF);
+                canvas.drawRoundRect(0, cy - r, w, cy + r, r, r, paint);
+                paint.setColor(0xE6FFFFFF);
+                if (fraction > 0f) canvas.drawRoundRect(0, cy - r, Math.max(t, w * fraction), cy + r, r, r, paint);
+                return;
+            }
+            float t = dpf(3), r = t / 2f, gap = dpf(1.5f);
+            float total = 0;
+            for (int l : segLen) total += l;
+            float x = 0;
+            for (int i = 0; i < segLen.length; i++) {
+                float sw = total > 0 ? w * segLen[i] / total : 0;
+                if (sw <= 0) continue;
+                int col = segColor[i] == 0 ? 0xCCFFFFFF : segColor[i] | 0xFF000000;
+                paint.setColor(col);
+                float l = x + (i > 0 ? gap / 2 : 0), rr = x + sw - (i < segLen.length - 1 ? gap / 2 : 0);
+                if (rr > l) canvas.drawRoundRect(l, cy - r, rr, cy + r, r, r, paint);
+                x += sw;
+            }
+            if (pointPos != null && max > 0) {
+                for (int i = 0; i < pointPos.length; i++) {
+                    paint.setColor(pointColor[i] == 0 ? 0xFFFFFFFF : pointColor[i] | 0xFF000000);
+                    canvas.drawCircle(w * Math.min(1f, pointPos[i] / (float) max), cy, dpf(2.5f), paint);
+                }
+            }
+            // Current position: white dot with a dark rim.
+            float px = Math.max(dpf(4), Math.min(w - dpf(4), w * Math.max(0f, fraction)));
+            paint.setColor(0xFF1C1C1E);
+            canvas.drawCircle(px, cy, dpf(4), paint);
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(px, cy, dpf(3), paint);
         }
     }
 }
