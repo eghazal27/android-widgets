@@ -11,13 +11,19 @@ import android.os.Handler;
 final class NavLauncher {
     private NavLauncher() { }
 
-    static void tap(Context ctx, NavState s, KeyguardManager km, Handler main) {
+    static void tap(Context ctx, NavState s, KeyguardManager km, Handler main,
+                    java.util.function.BooleanSupplier covered) {
         if (s == null) return;
         boolean ok = launch(ctx, s.contentIntent, s.pkg);
         EventLog.add(ctx, "nav: tap -> " + (ok ? "sent" : "failed"));
         if (!ok) return;
         main.postDelayed(() -> {
             if (km == null || !km.isKeyguardLocked()) return;
+            // Maps may show over the keyguard: an app window covering it means it came to the front.
+            if (covered != null && covered.getAsBoolean()) {
+                EventLog.add(ctx, "nav: tap -> shown over keyguard");
+                return;
+            }
             try {
                 Intent i = new Intent(ctx, UnlockActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)

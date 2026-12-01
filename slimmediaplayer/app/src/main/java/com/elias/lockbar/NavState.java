@@ -108,9 +108,9 @@ final class NavState {
             boolean ongoing = sbn.isOngoing() || (n.flags & Notification.FLAG_ONGOING_EVENT) != 0;
             if (!ongoing) return null;
             Bundle x = n.extras;
-            boolean progress = x != null && (x.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0
-                    || x.containsKey(EXTRA_SEGMENTS));
-            boolean nav = Notification.CATEGORY_NAVIGATION.equals(n.category) || progress
+            // Ongoing + progress alone also matches offline-map downloads: require the navigation
+            // category or a promoted Live Update (FLAG_PROMOTED_ONGOING, API 36).
+            boolean nav = Notification.CATEGORY_NAVIGATION.equals(n.category)
                     || (n.flags & FLAG_PROMOTED_ONGOING) != 0;
             if (!nav) return null;
             return new NavState(sbn, n, x);
