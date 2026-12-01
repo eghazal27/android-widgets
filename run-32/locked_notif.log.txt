@@ -1,0 +1,27 @@
+11:30:35  ids+: notification_stack_scroller,lockscreen_clock_view,expandableNotificationRow
+11:30:25  rect: pill [151,1808][929,1955] of 1080x2400
+11:30:24  service connected
+11:30:24  bar shown over lock screen
+11:30:24  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+11:30:24  shade: off nodes=13
+11:30:24  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+11:30:24  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+11:30:24  win: app=false keyguardWin=true leaving=false
+11:30:24  using: com.elias.lockbar
+11:30:24  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+11:30:23  bar hidden
+11:29:55  rect: pill [151,1808][929,1955] of 1080x2400
+11:29:54  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+11:29:54  ids+: device_entry_icon_view,device_entry_icon_fg
+11:29:53  bar shown over lock screen
+11:29:53  place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+11:29:53  shade: off nodes=12
+11:29:53  ids+: battery,keyguard_indication_text_bottom
+11:29:53  ids+: legacy_window_root,notification_panel,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area,wifi_signal,mobile_combo
+11:29:53  win: app=false keyguardWin=true leaving=false
+11:29:51  sysui: "Lock screen"
+11:29:46  using: com.elias.lockbar
+11:29:46  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+11:29:42  service connected
+11:29:41  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
