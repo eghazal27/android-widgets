@@ -1,0 +1,4 @@
+13:41:15  preview: timeout
+13:41:10  preview: shown
+13:41:10  saved: Pictures/Snapshot/Lock screen/Snapshot_20261201-134109.png 1080x2400 1065 ms
+13:41:09  capture: test app=keyguard label=Lock screen

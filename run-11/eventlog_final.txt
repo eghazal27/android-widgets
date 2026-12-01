@@ -1,0 +1,101 @@
+13:43:30  preview: timeout
+13:43:25  preview: shown
+13:43:25  saved: Pictures/Snapshot/Home screen/Snapshot_20261201-134324.png 1080x2400 878 ms
+13:43:23  capture: app app=com.google.android.apps.nexuslauncher label=Home screen
+13:43:22  app: take screenshot now
+13:43:22  button: rect [964,928][1080,1044]
+13:43:21  service connected
+13:43:20  service stopped
+13:43:15  button: rect [964,928][1080,1044]
+13:43:10  button: rect [964,928][1080,1044]
+13:43:09  service connected
+13:43:08  service stopped
+13:43:06  button: rect [964,928][1080,1044]
+13:43:05  service connected
+13:43:04  service stopped
+13:43:02  button: rect [964,928][1080,1044]
+13:43:01  service connected
+13:43:00  service stopped
+13:42:59  button: rect [964,928][1080,1044]
+13:42:58  service connected
+13:42:57  service stopped
+13:42:55  button: rect [964,928][1080,1044]
+13:42:54  service connected
+13:42:53  service stopped
+13:42:50  button: rect [964,928][1080,1044]
+13:42:50  service connected
+13:42:49  service stopped
+13:42:47  button: rect [964,928][1080,1044]
+13:42:46  service connected
+13:42:45  service stopped
+13:42:43  button: rect [964,928][1080,1044]
+13:42:42  service connected
+13:42:41  service stopped
+13:42:39  button: rect [964,928][1080,1044]
+13:42:39  service connected
+13:42:37  service stopped
+13:42:35  button: rect [964,928][1080,1044]
+13:42:34  button: rect [964,928][1080,1044]
+13:42:33  service connected
+13:42:32  service stopped
+13:42:30  button: rect [964,928][1080,1044]
+13:42:29  service connected
+13:42:28  service stopped
+13:42:24  button: rect [964,928][1080,1044]
+13:42:23  service connected
+13:42:22  service stopped
+13:42:20  button: rect [964,928][1080,1044]
+13:42:20  service connected
+13:42:19  service stopped
+13:42:17  button: rect [964,928][1080,1044]
+13:42:16  service connected
+13:42:15  service stopped
+13:42:11  button: rect [964,928][1080,1044]
+13:42:11  service connected
+13:42:10  service stopped
+13:42:08  button: rect [964,928][1080,1044]
+13:42:07  service connected
+13:42:06  service stopped
+13:42:04  button: rect [964,928][1080,1044]
+13:42:04  service connected
+13:42:03  service stopped
+13:42:00  setting: format=png
+13:41:59  button: rect [964,928][1080,1044]
+13:41:58  service connected
+13:41:57  service stopped
+13:41:55  setting: format=jpeg
+13:41:55  button: rect [964,928][1080,1044]
+13:41:54  service connected
+13:41:53  service stopped
+13:41:51  button: rect [964,928][1080,1044]
+13:41:50  service connected
+13:41:49  service stopped
+13:41:48  button: rect [964,928][1080,1044]
+13:41:47  service connected
+13:41:46  service stopped
+13:41:44  button: rect [964,928][1080,1044]
+13:41:43  service connected
+13:41:42  service stopped
+13:41:39  button: rect [964,928][1080,1044]
+13:41:38  service connected
+13:41:37  service stopped
+13:41:35  button: rect [964,928][1080,1044]
+13:41:35  service connected
+13:41:34  service stopped
+13:41:31  button: rect [964,928][1080,1044]
+13:41:31  service connected
+13:41:30  service stopped
+13:41:27  button: rect [964,928][1080,1044]
+13:41:27  service connected
+13:41:26  service stopped
+13:41:15  preview: timeout
+13:41:10  preview: shown
+13:41:10  saved: Pictures/Snapshot/Lock screen/Snapshot_20261201-134109.png 1080x2400 1065 ms
+13:41:09  capture: test app=keyguard label=Lock screen
+13:40:55  preview: timeout
+13:40:50  preview: shown
+13:40:50  saved: Pictures/Snapshot/Home screen/Snapshot_20261201-134049.png 1080x2400 1423 ms
+13:40:48  capture: test app=com.google.android.apps.nexuslauncher label=Home screen
+13:40:43  preview: timeout
+13:40:38  preview: shown
+    
