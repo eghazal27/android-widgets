@@ -341,14 +341,19 @@ if [ -n "$xr" ]; then
   [ "$bw" -lt 40 ] && EXIT_FAIL="$EXIT_FAIL; exit button only ${bw} dp wide"
   shot nav_exit_before 0 >/dev/null
   # One tap only: arms for 3 s, then must fall back without sending anything.
+  # The keyguard's 10 s activity timeout can turn the screen off mid-test: a wake key right before
+  # each tap resets it (a tap on a dark screen does nothing).
   ex_mark1=$(eventlog | head -1)
-  adb shell input tap $ex $ey; sleep 5
+  adb shell input keyevent KEYCODE_WAKEUP; sleep 0.5
+  adb shell input tap $ex $ey; sleep 4
   a0=$(since "$ex_mark1")
   echo "$a0" | grep -qE 'test nav: exit received|nav: exit ->' && EXIT_FAIL="$EXIT_FAIL; a single tap fired the exit"
   echo "$a0" | grep -qE 'nav: tap ->' && EXIT_FAIL="$EXIT_FAIL; tap on the x also opened Maps (row click)"
   echo "$a0" | grep -q 'nav: off' && EXIT_FAIL="$EXIT_FAIL; nav row gone after a single tap"
   # Two taps (the second well inside the 3 s window; only a bare screencap between them).
   ex_mark2=$(eventlog | head -1)
+  adb shell input keyevent KEYCODE_WAKEUP; sleep 0.5
+  note "  before the two taps: $(adb shell dumpsys power | grep -m1 -oE 'mWakefulness=[A-Za-z]+')"
   adb shell input tap $ex $ey; sleep 0.6
   adb exec-out screencap -p > "$OUT/nav_exit_armed.png"
   adb shell input tap $ex $ey; sleep 3
