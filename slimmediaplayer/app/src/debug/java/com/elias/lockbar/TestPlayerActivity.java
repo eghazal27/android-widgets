@@ -39,6 +39,14 @@ public class TestPlayerActivity extends Activity {
             finish();
             return;
         }
+        // "Lock-screen player" master switch (specs/smp-ui.md): --ez bar_enabled true|false.
+        if (getIntent().hasExtra("bar_enabled")) {
+            getSharedPreferences(LockBarService.PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(LockBarService.PREF_BAR_ENABLED, getIntent().getBooleanExtra("bar_enabled", true))
+                    .apply();
+            finish();
+            return;
+        }
         // Double-tap-to-sleep hooks for ci/smoke.sh (a widget can't be placed from adb).
         Intent in = getIntent();
         if (in.hasExtra("dts_window_ms")) DtsDetector.maxDtOverride = in.getIntExtra("dts_window_ms", 0);

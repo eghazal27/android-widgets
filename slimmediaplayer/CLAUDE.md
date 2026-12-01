@@ -201,3 +201,17 @@ limited to `instance`, creating/destroying `dts`, forwarding events, and preserv
 - Manual step for the owner (in MainActivity): hide Maps' card via the Navigation category's lock-screen
   setting, else turn off Maps' "Live info" + Compact view. Never turn Maps notifications off entirely.
 - Smoke: `TestPlayerActivity --es nav on|off`, `--es state stop`; gates in the "navigation row" section.
+
+## App screen (specs/smp-ui.md)
+- `MainActivity` is a settings screen, not a debug page: setup hero (first missing permission only, with the
+  "Allow restricted settings" help when the `access_restricted_settings` app-op is not allowed or a step was
+  tried once without success), then cards: Lock-screen player (master switch `bar_enabled`, default on;
+  off = `LockBarService.refresh()` treats it as nothing to show: `bar hidden (off)`, no scan, no nav row),
+  Navigation, Double-tap to sleep (Advanced expander), Updates (one row, `Updater.State`), About & diagnostics.
+- `DiagnosticsActivity`: version / permissions / flags, "How to test", the event log (Copy / Share / Clear).
+- `Ui.java`: shared palette (Material You `system_*` colours, follows the system light / dark theme), cards,
+  switch rows, pill buttons, expanders, edge-to-edge insets. Theme `Theme.Smp`. No XML layouts.
+- Privacy: `trackShade()` logs only `sysui: shade | lock screen | other`; `EventLog.read()` drops older
+  `sysui: "<title>"` lines. No notification / screen text in `EventLog` or logcat (smoke gate, canaries
+  `SmokeNotif` / `SmokePane` / nav text).
+- Smoke "app screens" section (last): `app_main*.png`, `app_diagnostics*.png`, `app_setup.png`, dark variants.

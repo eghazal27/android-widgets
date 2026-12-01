@@ -12,6 +12,8 @@ PKG=com.elias.lockbar
 OUT=smoke-out
 mkdir -p "$OUT"
 FAIL=0
+# Privacy canaries: notification text that must never reach the event log or logcat.
+CANARY='SmokeStreet|SmokeNotif|SmokePane|Turn left|Arrive 7|must stay at the bottom'
 note() { echo "$*" | tee -a "$OUT/summary.txt"; }
 
 adb wait-for-device
@@ -276,6 +278,9 @@ note "  restored: $(barstate)"
 kill $KEEPAWAKE 2>/dev/null; wait $KEEPAWAKE 2>/dev/null
 
 note "== notification shade"
+# Privacy canary: a notification whose title SystemUI may announce as a pane title while the shade
+# is open on the lock screen. Neither it nor SmokeNotif may ever reach the event log or logcat.
+adb shell cmd notification post -S bigtext -t SmokePane smoke_pane "SmokePane canary body" >/dev/null 2>&1
 # The full notification list pulled down over the lock screen: the pill must hide.
 # 1) "cmd statusbar expand-notifications" (not reliable over the keyguard on every image),
 # 2) a real pull-down gesture.
@@ -385,6 +390,122 @@ eventlog > "$OUT/sleep_dts.log.txt"
 adb exec-out screencap -p > "$OUT/sleep_dts.png"
 adb shell am start -n "$PKG/.TestPlayerActivity" --ez dts_home false --ei dts_window_ms 0 >/dev/null 2>&1 || true
 
+note "== lock-screen player switch (bar_enabled)"
+adb shell am start -n "$PKG/.TestPlayerActivity" >/dev/null; sleep 1
+adb shell input keyevent KEYCODE_SLEEP; sleep 2
+adb shell input keyevent KEYCODE_WAKEUP
+for i in $(seq 1 20); do case "$(barstate)" in "bar shown"*|"bar back"*) break;; esac; sleep 0.5; done
+be0=$(barstate)
+adb shell am start -n "$PKG/.TestPlayerActivity" --ez bar_enabled false >/dev/null
+for i in $(seq 1 10); do sleep 0.5; eventlog | grep -m1 -qE 'bar hidden \(off\)' && break; done
+be1=$(shot bar_off 1 | tail -1)
+be_off=$(eventlog | grep -m1 -oE 'bar hidden \(off\)' || true)
+adb shell am start -n "$PKG/.TestPlayerActivity" --ez bar_enabled true >/dev/null
+for i in $(seq 1 10); do sleep 0.5; case "$(barstate)" in "bar shown"*|"bar back"*) break;; esac; done
+be2=$(barstate)
+note "  before: $be0; off: $be1; on again: $be2"
+
+note "== app screens (last: uiautomator dumps suspend the accessibility service)"
+unlock_again
+adb shell input keyevent KEYCODE_HOME; sleep 1
+APP_FAIL=""; APP_WARN=""
+# Texts (text + content-desc) of a uiautomator dump, one per line; and the centre of a node by text.
+dump() {  # $1 = name -> $OUT/$1.ui.xml, prints the texts
+  timeout 40 adb shell uiautomator dump /sdcard/smoke_app.xml >/dev/null 2>&1
+  adb shell cat /sdcard/smoke_app.xml > "$OUT/$1.ui.xml" 2>/dev/null
+  python3 - "$OUT/$1.ui.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit()
+for n in root.iter("node"):
+    for k in ("text", "content-desc"):
+        v = n.get(k)
+        if v: print(v)
+PY
+}
+centre() {  # $1 = dump name, $2 = exact text -> "x y"
+  python3 - "$OUT/$1.ui.xml" "$2" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit()
+for n in root.iter("node"):
+    if n.get("text") == sys.argv[2]:
+        l, t, r, b = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((l + r) // 2, (t + b) // 2); break
+PY
+}
+need() {  # $1 = texts, $2 = screen, rest = required regexes
+  local texts="$1" scr="$2"; shift 2
+  for want in "$@"; do echo "$texts" | grep -qE "$want" || APP_FAIL="$APP_FAIL; $scr: missing \"$want\""; done
+}
+absent() {
+  local texts="$1" scr="$2"; shift 2
+  for bad in "$@"; do echo "$texts" | grep -qF "$bad" && APP_FAIL="$APP_FAIL; $scr: unexpected \"$bad\""; done
+}
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
+shot app_main 0 >/dev/null
+tm=$(dump app_main)
+# Below the fold: scroll, then dump again (the first dump only has what is on screen).
+adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1.5
+shot app_main_bottom 0 >/dev/null
+tb=$(dump app_main_bottom)
+tmain=$(printf '%s\n%s\n' "$tm" "$tb")
+need "$tmain" main "SlimMediaPlayer is active" "Lock-screen player" "Navigation" "Double-tap to sleep" \
+  "Add widget to home screen" "About & diagnostics" "Build [0-9]+"
+absent "$tmain" main "Grant" "Allow restricted settings" "How to test" "Event log"
+# Expanders open (look only).
+xy=$(centre app_main_bottom "Advanced")
+if [ -n "$xy" ]; then adb shell input tap $xy; sleep 1; shot app_main_advanced 0 >/dev/null; adb shell input tap $xy; sleep 0.5; fi
+xy=$(centre app_main_bottom "About & diagnostics")
+if [ -n "$xy" ]; then
+  adb shell input tap $xy; sleep 2
+  shot app_diagnostics 0 >/dev/null
+  td=$(dump app_diagnostics)
+  need "$td" diagnostics "Diagnostics" "Event log" "^Copy$" "^Share$" "^Clear$"
+  echo "$td" | grep -qE "$CANARY" && APP_FAIL="$APP_FAIL; diagnostics dump holds a canary string"
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+else
+  APP_FAIL="$APP_FAIL; no \"About & diagnostics\" row to tap"
+fi
+# Setup state: notification access taken away -> the hero asks for it.
+adb shell cmd notification disallow_listener "$PKG/$PKG.MediaListener"; sleep 1
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
+shot app_setup 0 >/dev/null
+ts=$(dump app_setup)
+need "$ts" setup "Allow notification access" "Open notification access"
+absent "$ts" setup "SlimMediaPlayer is active"
+adb shell cmd notification allow_listener "$PKG/$PKG.MediaListener"; sleep 1
+# Master switch from the UI: tap the row, the hero says "off", tap again (warn-only).
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
+tm2=$(dump app_main_again)
+xy=$(centre app_main_again "Lock-screen player")
+if [ -n "$xy" ]; then
+  adb shell input tap $xy; sleep 1.5
+  shot app_main_off 0 >/dev/null
+  pref=$(adb shell run-as "$PKG" cat shared_prefs/lockbar.xml 2>/dev/null | grep -oE 'name="bar_enabled" value="[a-z]+"' || true)
+  toff=$(dump app_main_off)
+  echo "$toff" | grep -q "SlimMediaPlayer is off" || APP_WARN="$APP_WARN; hero not 'off' after the switch tap"
+  case "$pref" in *false*) ;; *) APP_WARN="$APP_WARN; bar_enabled not false after the switch tap ($pref)";; esac
+  xy=$(centre app_main_off "Lock-screen player"); [ -n "$xy" ] && adb shell input tap $xy; sleep 1
+else
+  APP_WARN="$APP_WARN; no Lock-screen player row to tap"
+fi
+adb shell am start -n "$PKG/.TestPlayerActivity" --ez bar_enabled true >/dev/null
+# Dark theme (screenshots only).
+adb shell cmd uimode night yes >/dev/null 2>&1; sleep 2
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
+shot app_main_dark 0 >/dev/null
+adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1.5
+shot app_main_dark_bottom 0 >/dev/null
+adb shell am start -W -n "$PKG/.DiagnosticsActivity" >/dev/null 2>&1; sleep 2
+shot app_diagnostics_dark 0 >/dev/null
+adb shell cmd uimode night no >/dev/null 2>&1
+adb shell logcat -d -s LockBar | grep -m2 "restricted-settings" | tee -a "$OUT/summary.txt"
+
 adb logcat -d > "$OUT/logcat.txt"
 eventlog > "$OUT/eventlog_final.txt"
 echo "---- event log (newest first) ----"; cat "$OUT/eventlog_final.txt"
@@ -405,9 +526,26 @@ case "$band2" in ok*) note "ok   pill still in the bottom band with a notificati
 if [ -z "$NAV_FAIL" ]; then note "ok   nav row: on/off, +${grow} dp, two-row + nav-only, bottom band, look-alike ignored"
 else note "FAIL nav row${NAV_FAIL}"; FAIL=1; fi
 [ -n "$NAV_WARN" ] && note "warn nav row${NAV_WARN}"
-if cat "$OUT"/*.log.txt "$OUT/eventlog_final.txt" 2>/dev/null | grep -qE 'SmokeStreet|SmokeNotif|Turn left|Arrive 7|must stay at the bottom'; then
-  note "FAIL notification text found in the event log (incl. sysui lines): $(cat "$OUT"/*.log.txt "$OUT/eventlog_final.txt" | grep -m1 -oE '.{0,40}(SmokeStreet|SmokeNotif|Turn left|Arrive 7|must stay at the bottom).{0,10}')"; FAIL=1
-else note "ok   no notification text in the event log"; fi
+# Privacy: the event log (every checkpoint copy) and the app's logcat lines carry no notification /
+# SystemUI text; "sysui:" lines are only "shade", "lock screen" or "other".
+grep -E " (LockBar|lockbar) *:" "$OUT/logcat.txt" | sed -E 's/^.* (LockBar|lockbar) *: //' > "$OUT/logcat_lockbar.txt"
+priv=$(cat "$OUT"/*.log.txt "$OUT/eventlog_final.txt" "$OUT/logcat_lockbar.txt" 2>/dev/null | python3 -c '
+import re, sys
+canary = re.compile(sys.argv[1])
+for line in sys.stdin:
+    line = line.rstrip("\n")
+    m = re.search(r"sysui: (.*)$", line)
+    if canary.search(line) or (m and m.group(1) not in ("shade", "lock screen", "other")):
+        print(line[-90:]); break
+' "$CANARY")
+if [ -n "$priv" ]; then note "FAIL notification / SystemUI text in the event log or logcat: $priv"; FAIL=1
+else note "ok   no notification or SystemUI text in the event log / logcat ($(grep -hoE 'sysui: [a-z ]+$' "$OUT"/*.log.txt "$OUT/eventlog_final.txt" 2>/dev/null | sort -u | tr '\n' ',' ))"; fi
+# App screens.
+if [ -z "$APP_FAIL" ]; then note "ok   app screens: main, diagnostics, setup state (app_*.png)"
+else note "FAIL app screens${APP_FAIL}"; FAIL=1; fi
+[ -n "$APP_WARN" ] && note "warn app screens${APP_WARN}"
+if [ -n "$be_off" ]; then note "ok   lock-screen player switch off -> 'bar hidden (off)' ($be1, back: $be2)"
+else note "warn lock-screen player switch off did not log 'bar hidden (off)' ($be0 -> $be1)"; fi
 case "$place" in *"(by ids"*) note "ok   placed by SystemUI ids";;
   *) note "warn placed by fallback percentages (lock icon / shortcut ids not found)";; esac
 case "$ad" in "bar shown"*|"bar back"*) note "ok   bar back after the uiautomator dump";;

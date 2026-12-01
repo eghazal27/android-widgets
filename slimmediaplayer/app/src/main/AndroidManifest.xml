@@ -14,13 +14,21 @@
         android:icon="@android:drawable/ic_media_play"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.Smp">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- About, test instructions and the event log (specs/smp-ui.md). -->
+        <activity
+            android:name=".DiagnosticsActivity"
+            android:exported="false"
+            android:label="Diagnostics"
+            android:parentActivityName=".MainActivity"
+            android:theme="@style/Theme.Smp" />
 
         <!-- Double-tap to sleep (specs/double-tap.md). -->
         <activity
