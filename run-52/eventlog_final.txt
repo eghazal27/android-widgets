@@ -1,0 +1,101 @@
+15:15:05  service connected
+15:15:05  using: com.elias.lockbar
+15:15:05  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:15:01  service connected
+15:15:01  using: com.elias.lockbar
+15:15:01  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:49  service connected
+15:14:49  using: com.elias.lockbar
+15:14:49  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:46  service connected
+15:14:46  using: com.elias.lockbar
+15:14:46  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:42  service connected
+15:14:42  using: com.elias.lockbar
+15:14:42  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:39  service connected
+15:14:39  using: com.elias.lockbar
+15:14:39  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:35  service connected
+15:14:35  using: com.elias.lockbar
+15:14:35  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:31  service connected
+15:14:31  using: com.elias.lockbar
+15:14:31  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:26  service connected
+15:14:26  using: com.elias.lockbar
+15:14:26  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:23  service connected
+15:14:23  using: com.elias.lockbar
+15:14:23  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:15  service connected
+15:14:15  using: com.elias.lockbar
+15:14:15  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:12  service connected
+15:14:12  using: com.elias.lockbar
+15:14:12  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:08  service connected
+15:14:08  using: com.elias.lockbar
+15:14:08  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:04  service connected
+15:14:04  using: com.elias.lockbar
+15:14:04  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:14:01  service connected
+15:14:01  using: com.elias.lockbar
+15:14:01  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:57  using: com.elias.lockbar
+15:13:57  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:57  notification access OK
+15:13:54  service connected
+15:13:54  sessions: none
+15:13:54  ERROR no notification access - grant it in SlimMediaPlayer
+15:13:50  service connected
+15:13:50  sessions: none
+15:13:50  ERROR no notification access - grant it in SlimMediaPlayer
+15:13:44  nothing worth showing
+15:13:44  sessions: none
+15:13:42  nav: off (removed)
+15:13:41  service connected
+15:13:41  using: com.elias.lockbar
+15:13:41  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:37  service connected
+15:13:37  using: com.elias.lockbar
+15:13:37  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:30  nav: on (self live; title text arrow progress=30/100 segments=3 dist=yes eta=yes instr=yes etafrom=clock dur=no rem=no actions=2 exit=title)
+15:13:29  service connected
+15:13:29  using: com.elias.lockbar
+15:13:29  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:26  service connected
+15:13:26  using: com.elias.lockbar
+15:13:26  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:20  service connected
+15:13:20  using: com.elias.lockbar
+15:13:20  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:17  service connected
+15:13:17  using: com.elias.lockbar
+15:13:17  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:13  service connected
+15:13:13  using: com.elias.lockbar
+15:13:13  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:09  service connected
+15:13:09  using: com.elias.lockbar
+15:13:09  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:06  service connected
+15:13:06  using: com.elias.lockbar
+15:13:06  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:13:02  service connected
+15:13:02  using: com.elias.lockbar
+15:13:02  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:12:59  service connected
+15:12:59  using: com.elias.lockbar
+15:12:59  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:12:55  service connected
+15:12:55  using: com.elias.lockbar
+15:12:55  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:12:52  service connected
+15:12:52  using: com.elias.lockbar
+15:12:52  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:12:46  bar hidden
+15:12:46  shade: off nodes=17
+15:12:44  bar hidden (shade)
+    

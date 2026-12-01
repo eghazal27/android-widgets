@@ -1,0 +1,87 @@
+15:11:28  bar back
+15:11:28  shade: off nodes=15
+15:11:28  sysui: lock screen
+15:11:24  sysui: shade
+15:11:24  bar hidden (shade)
+15:11:24  toggles ignored: low/keyguard 1 at 45%
+15:11:24  shade: on (id=quick_settings_panel 5-72% tiles=3) nodes=45
+15:11:24  ids+: hover_system_icons_container,edit,carrier1,batteryRemainingIcon,mobile_carrier_text
+15:11:24  ids+: quick_settings_panel,split_shade_status_bar,slider,qs_pager,qs_footer,multi_user_switch,settings_button_container,pm_lite,carrier_group,clock
+15:11:01  rect: pill [151,1808][929,1955] of 1080x2400
+15:11:00  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:11:00  nav: row media
+15:11:00  nav: off (removed)
+15:10:54  rect: exit [782,1719][908,1808]
+15:10:54  rect: pill [151,1719][929,1955] of 1080x2400
+15:10:54  place: bottom pill at 71%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1719][929,1955] of 1080x2400
+15:10:54  nav: row two-row
+15:10:54  nav: on (self plain; title text arrow dist=yes eta=yes instr=yes etafrom=dur dur=yes rem=yes actions=2 exit=title)
+15:10:46  rect: pill [151,1808][929,1955] of 1080x2400
+15:10:45  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:10:45  nav: row media
+15:10:45  nav: off (removed)
+15:10:45  test nav: exit received
+15:10:45  nav: exit -> sent
+15:10:30  rect: exit [782,1719][908,1808]
+15:10:30  rect: pill [151,1719][929,1955] of 1080x2400
+15:10:29  place: bottom pill at 71%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1719][929,1955] of 1080x2400
+15:10:29  nav: row two-row
+15:10:29  nav: on (self live; title text arrow progress=30/100 segments=3 dist=yes eta=yes instr=yes etafrom=clock dur=no rem=no actions=2 exit=title)
+15:10:26  rect: pill [151,1808][929,1955] of 1080x2400
+15:10:25  bar shown over lock screen
+15:10:25  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:10:25  using: com.elias.lockbar
+15:10:25  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:10:24  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:10:24  nav: row media
+15:10:24  bar hidden (no session)
+15:10:24  nav: off (removed)
+15:10:21  sysui: lock screen
+15:10:19  nav: tap -> unlock
+15:10:18  nav: tap -> sent
+15:10:13  rect: exit [782,1839][908,1955]
+15:10:13  rect: pill [151,1839][929,1955] of 1080x2400
+15:10:12  nav: row nav-only
+15:10:12  bar shown over lock screen
+15:10:12  place: bottom pill at 76%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1839][929,1955] of 1080x2400
+15:10:12  nav: on (self live; title text arrow progress=30/100 segments=3 dist=yes eta=yes instr=yes etafrom=clock dur=no rem=no actions=2 exit=title)
+15:10:09  bar hidden (no session)
+15:10:09  nothing worth showing
+15:10:09  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+15:09:59  rect: pill [151,1808][929,1955] of 1080x2400
+15:09:58  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:09:58  nav: row media
+15:09:58  nav: off (removed)
+15:09:49  rect: exit [782,1719][908,1808]
+15:09:49  rect: pill [151,1719][929,1955] of 1080x2400
+15:09:48  place: bottom pill at 71%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1719][929,1955] of 1080x2400
+15:09:48  nav: row two-row
+15:09:48  nav: on (self live; title text arrow progress=30/100 segments=3 dist=yes eta=yes instr=yes etafrom=clock dur=no rem=no actions=2 exit=title)
+15:09:38  ids+: notification_stack_scroller,lockscreen_clock_view,expandableNotificationRow
+15:09:27  rect: pill [151,1808][929,1955] of 1080x2400
+15:09:26  service connected
+15:09:26  bar shown over lock screen
+15:09:26  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:09:26  shade: off nodes=13
+15:09:26  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+15:09:26  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+15:09:26  win: app=false keyguardWin=true leaving=false
+15:09:26  using: com.elias.lockbar
+15:09:26  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:09:25  bar hidden
+15:09:17  expanded
+15:08:58  rect: pill [151,1808][929,1955] of 1080x2400
+15:08:56  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:08:56  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+15:08:56  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+15:08:55  win: app=false keyguardWin=true leaving=false
+15:08:55  sysui: lock screen
+15:08:55  bar shown over lock screen
+15:08:54  place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+15:08:54  shade: off nodes=1
+15:08:54  win: app=false keyguardWin=false leaving=false
+15:08:46  using: com.elias.lockbar
+15:08:46  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:08:43  service connected
+15:08:42  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
