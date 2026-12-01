@@ -84,6 +84,9 @@ public class LockBarService extends AccessibilityService {
 
     static final String TAG = "LockBar";
     static final String PREFS = "lockbar";
+    /** Connected instance, for the double-tap-to-sleep triggers (Sleep.now). */
+    static volatile LockBarService instance;
+    private DtsDetector dts;
     /** A touch shorter than this (and without a swipe) is a tap: expand / collapse. */
     private static final long LONG_PRESS_MS = 350;
 
@@ -523,6 +526,8 @@ public class LockBarService extends AccessibilityService {
         if (dm != null) dm.registerDisplayListener(displayListener, main);
 
         reloadSessions();
+        instance = this;
+        dts = new DtsDetector(this);
         EventLog.add(this, "service connected");
     }
 
@@ -562,6 +567,8 @@ public class LockBarService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent event) {
         // Catches lock/unlock transitions that don't turn the screen on/off.
         if (!connected || event == null) return;
+        if (dts != null) dts.onEvent(event);
+        if ((event.getEventType() & DtsDetector.EXTRA_TYPES) != 0) return;
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             // Frequent: only SystemUI's are interesting, and they only schedule a throttled scan.
             CharSequence pkg = event.getPackageName();
@@ -617,6 +624,8 @@ public class LockBarService extends AccessibilityService {
     private void teardown() {
         if (!connected) return;
         connected = false;
+        if (instance == this) instance = null;
+        if (dts != null) { dts.destroy(); dts = null; }
         main.removeCallbacksAndMessages(null);
         try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
         try { dm.unregisterDisplayListener(displayListener); } catch (Exception ignored) { }
@@ -969,7 +978,8 @@ public class LockBarService extends AccessibilityService {
             AccessibilityServiceInfo info = getServiceInfo();
             if (info == null) return;
             int base = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED | AccessibilityEvent.TYPE_WINDOWS_CHANGED;
-            info.eventTypes = on ? base | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED : base;
+            info.eventTypes = (on ? base | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED : base)
+                    | (dts != null ? dts.extraTypes() : 0);
             setServiceInfo(info);
         } catch (RuntimeException e) {
             Log.w(TAG, "setServiceInfo failed: " + e);

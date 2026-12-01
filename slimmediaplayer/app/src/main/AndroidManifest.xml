@@ -19,7 +19,47 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Double-tap to sleep (specs/double-tap.md). -->
+        <activity
+            android:name=".SleepActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- Launcher icon "Sleep" for Quick Tap > Open app; off until enabled in MainActivity. -->
+        <activity-alias
+            android:name=".SleepIcon"
+            android:targetActivity=".SleepActivity"
+            android:label="@string/sleep_label"
+            android:icon="@drawable/ic_moon"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <receiver android:name=".SleepWidget" android:exported="true" android:label="@string/sleep_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/sleep_widget_info" />
+        </receiver>
+        <receiver android:name=".SleepReceiver" android:exported="false" />
+        <service
+            android:name=".SleepTile"
+            android:exported="true"
+            android:icon="@drawable/ic_moon"
+            android:label="@string/sleep_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <receiver android:name=".Updater$InstallResult" android:exported="false" />
 

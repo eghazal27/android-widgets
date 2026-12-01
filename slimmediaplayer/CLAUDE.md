@@ -176,3 +176,12 @@ edge, inset by the corner radius; app dots moved to the top edge. Same width exp
 - Warnings: placed by ids vs fallback, pill unmoved by a posted notification, no notification of ours,
   shade via `cmd statusbar expand-notifications` and via gesture (with the `shade:` evidence line), QS,
   volume (`KEYCODE_VOLUME_UP` -> `bar hidden (volume)`, back ~5 s later; `volume_on/off.png`), unlock.
+
+## Double-tap to sleep (specs/double-tap.md)
+All triggers call `Sleep.now(ctx, why)` -> `LockBarService.instance.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)`,
+logging `sleep: <why> -> ok|failed`. Triggers: transparent resizable widget `SleepWidget` (clicks -> `SleepReceiver`
+-> `SleepGesture.tap`, 40..500 ms = double-tap), QS tile `SleepTile`, static shortcut + optional launcher alias
+`SleepIcon` -> `SleepActivity`. Experimental `DtsDetector` (1 px `LockBarDts` outside-touch sentinel, prefs
+`dts_home` / `dts_lock`, default off) logs `dts: outside #n dt=` / `dts: veto (...)`. LockBarService hooks are
+limited to `instance`, creating/destroying `dts`, forwarding events, and preserving its event types in
+`setContentEvents`. Smoke: `TestPlayerActivity --es sleep tap1|tap2`, `--ez dts_home`, `--ei dts_window_ms`.

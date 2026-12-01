@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="sleep"
+        android:enabled="true"
+        android:icon="@drawable/ic_moon"
+        android:shortcutShortLabel="@string/sleep_label">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.elias.lockbar"
+            android:targetClass="com.elias.lockbar.SleepActivity" />
+    </shortcut>
+</shortcuts>

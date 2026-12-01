@@ -122,6 +122,28 @@ public class MainActivity extends Activity {
                 + "it found the spot ('fallback' = fixed percentages).", TEXT, 14));
         root.addView(test);
 
+        // ---- Double-tap to sleep
+        root.addView(heading("Double-tap to sleep"));
+        LinearLayout dts = card();
+        dts.addView(label("Long-press an empty spot on the home screen > Widgets > SlimMediaPlayer > "
+                + "\"Double-tap to sleep\". Drop it on empty cells and resize it over the area that should "
+                + "react (one per page). It is invisible; double-tap there to lock the phone. Swipes, the "
+                + "shade and long-press still work over it. Also: Quick Settings tile \"Sleep\", and a "
+                + "\"Sleep\" app shortcut (long-press the app icon).", TEXT, 14));
+        dts.addView(toggle("Show widget outline", Sleep.PREF_OUTLINE, on -> SleepWidget.refreshAll(this)));
+        dts.addView(toggle("Show Sleep icon (for Quick Tap > Open app)", Sleep.PREF_ICON, on ->
+                getPackageManager().setComponentEnabledSetting(
+                        new ComponentName(this, getPackageName() + ".SleepIcon"),
+                        on ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                           : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        android.content.pm.PackageManager.DONT_KILL_APP)));
+        dts.addView(toggle("Experimental: anywhere on home screen", Sleep.PREF_DTS_HOME, null));
+        dts.addView(toggle("Experimental: on lock screen", Sleep.PREF_DTS_LOCK, null));
+        dts.addView(label("Experimental modes only know *when* you touched, not where: two quick taps "
+                + "on something that doesn't report itself (or two aborted swipes) can lock the phone. "
+                + "Check the log for 'dts:' lines.", TEXT_DIM, 12));
+        root.addView(dts);
+
         // ---- Log
         root.addView(heading("Event log"));
         LinearLayout logCard = card();
@@ -268,6 +290,20 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(dp(24));
         c.setBackground(bg);
         return c;
+    }
+
+    private android.widget.Switch toggle(String text, String key, java.util.function.Consumer<Boolean> onChange) {
+        android.widget.Switch sw = new android.widget.Switch(this);
+        sw.setText(text);
+        sw.setTextColor(TEXT);
+        sw.setTextSize(14);
+        sw.setPadding(0, dp(10), 0, dp(4));
+        sw.setChecked(prefs.getBoolean(key, false));
+        sw.setOnCheckedChangeListener((b, on) -> {
+            prefs.edit().putBoolean(key, on).apply();
+            if (onChange != null) onChange.accept(on);
+        });
+        return sw;
     }
 
     /** Pill button; filled = primary action, otherwise a quiet tonal one. */
