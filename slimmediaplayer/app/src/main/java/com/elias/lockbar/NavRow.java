@@ -51,6 +51,7 @@ final class NavRow extends FrameLayout {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(18), 0, dp(18), 0);
+        row.setClipToPadding(false); // the exit chip reaches into the end padding
         addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         arrow = new ImageView(c);
