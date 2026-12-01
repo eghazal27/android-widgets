@@ -6,7 +6,6 @@ Monorepo of small, independent Android projects for Elias's Pixel 10 (stock Andr
 - Keep projects dependency-light; no root, no Shizuku unless explicitly decided.
 - Project-specific context lives in each folder's own `CLAUDE.md` (start with `slimmediaplayer/CLAUDE.md`).
 
-## Working agreement (owner's rule)
-- **Fable** (Mythos-tier model): brainstorm, diagnose from recordings/logs, write the spec / instructions, and review the finished change before release.
-- **Opus** (main session): implement, build in CI, run the emulator smoke test, fix compile errors, publish.
-- Don't hand implementation to Fable.
+## Working agreement (owner's rule, updated Dec 2026)
+- Skip Fable: no Fable specs or reviews.
+- **Opus** (main session and Opus subagents) designs, implements, builds in CI, runs the emulator smoke test, fixes and publishes. The smoke test gating releases stays mandatory.
