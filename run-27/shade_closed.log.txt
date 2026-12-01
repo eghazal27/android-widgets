@@ -1,0 +1,31 @@
+10:43:52  bar back
+10:43:52  shade: off nodes=15
+10:43:52  bar hidden (shade)
+10:43:52  shade: on (id=quick_settings_panel 1-57% tiles=0) nodes=15
+10:43:52  ids+: quick_settings_panel
+10:43:30  ids+: notification_stack_scroller,lockscreen_clock_view,expandableNotificationRow
+10:43:17  rect: pill [151,1808][929,1955] of 1080x2400
+10:43:17  service connected
+10:43:17  bar shown over lock screen
+10:43:16  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+10:43:16  shade: off nodes=13
+10:43:16  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+10:43:16  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+10:43:16  win: app=false keyguardWin=true leaving=false
+10:43:16  using: com.elias.lockbar
+10:43:16  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+10:43:15  bar hidden
+10:42:47  rect: pill [151,1808][929,1955] of 1080x2400
+10:42:45  bar shown over lock screen
+10:42:44  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+10:42:44  shade: off nodes=13
+10:42:44  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+10:42:44  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+10:42:44  win: app=false keyguardWin=true leaving=false
+10:42:42  sysui: "Lock screen 10
+42 Tue, Dec 1 T-Mobile Wifi signal full. 100% Charged"
+10:42:35  using: com.elias.lockbar
+10:42:35  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+10:42:31  service connected
+10:42:31  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
