@@ -490,7 +490,10 @@ public class MainActivity extends Activity {
         NavState nav = MediaListener.current();
 
         boolean showNav = nav != null && prefs.getBoolean(MediaListener.PREF_NAV, true);
-        if (showNav) pvNav.bind(nav);
+        if (showNav) {
+            pvNav.bind(nav);
+            pvNav.setExit(nav.exitIntent != null && prefs.getBoolean(MediaListener.PREF_NAV_EXIT, true), null);
+        }
         pvNav.setVisibility(showNav ? View.VISIBLE : View.GONE);
 
         MediaMetadata md = mc == null ? null : mc.getMetadata();
@@ -638,14 +641,19 @@ public class MainActivity extends Activity {
         nav.addView(ui.desc("Shows your next turn above the player while you navigate."));
         Ui.Row waze = ui.switchRow("Waze", "Same, for Waze", prefs, MediaListener.PREF_WAZE, false,
                 on -> MediaListener.rescan());
+        Ui.Row exit = ui.switchRow("Show exit button", "\u00D7 on the turn row ends navigation (tap twice)",
+                prefs, MediaListener.PREF_NAV_EXIT, true, on -> MediaListener.rescan());
         Ui.Row maps = ui.switchRow("Google Maps", "Turn, distance and arrival time", prefs,
                 MediaListener.PREF_NAV, true, on -> {
                     Ui.setRowEnabled(waze, on);
+                    Ui.setRowEnabled(exit, on);
                     MediaListener.rescan();
                 });
         nav.addView(maps.view, Ui.fullWidth(ui.dp(8)));
         nav.addView(waze.view);
+        nav.addView(exit.view);
         Ui.setRowEnabled(waze, maps.sw.isChecked());
+        Ui.setRowEnabled(exit, maps.sw.isChecked());
         nav.addView(ui.note("Only reads Maps and Waze navigation notifications, nothing else."));
         col.addView(nav);
 

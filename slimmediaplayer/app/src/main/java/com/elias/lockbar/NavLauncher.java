@@ -37,6 +37,26 @@ final class NavLauncher {
         }, 1000);
     }
 
+    /**
+     * The nav row's end button (second tap): fire the navigation app's own "Exit navigation" action.
+     * Usually a broadcast / service, so it works while locked. Logs only the outcome.
+     */
+    static void exit(Context ctx, NavState s) {
+        PendingIntent pi = s == null ? null : s.exitIntent;
+        if (pi == null) {
+            EventLog.add(ctx, "nav: exit -> no action");
+            return;
+        }
+        try {
+            ActivityOptions o = ActivityOptions.makeBasic();
+            o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+            pi.send(ctx, 0, null, null, null, null, o.toBundle());
+            EventLog.add(ctx, "nav: exit -> sent");
+        } catch (Exception e) {
+            EventLog.add(ctx, "nav: exit -> failed (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
     @SuppressWarnings("deprecation")
     static boolean launch(Context ctx, PendingIntent pi, String pkg) {
         if (pi != null) {

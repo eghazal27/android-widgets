@@ -201,6 +201,16 @@ limited to `instance`, creating/destroying `dts`, forwarding events, and preserv
 - Manual step for the owner (in MainActivity): hide Maps' card via the Navigation category's lock-screen
   setting, else turn off Maps' "Live info" + Compact view. Never turn Maps notifications off entirely.
 - Smoke: `TestPlayerActivity --es nav on|off`, `--es state stop`; gates in the "navigation row" section.
+- Exit button (branch feat/nav-exit): `NavState` keeps the notification's actions and picks `exitIntent`
+  (no remote inputs; title matches exit/stop/end/quit/quitter/terminer/salir/beenden/إنهاء/... case-insensitively,
+  else `SEMANTIC_ACTION_DELETE`, else the only action if there is exactly one). `NavRow` shows a "×" chip at the end
+  (48 dp wide target, "Exit navigation"); first tap arms it ("End?", red, 3 s), second tap ->
+  `NavLauncher.exit()` sends the PendingIntent with BAL-allowed options. Pref `nav_exit` ("Show exit button",
+  Navigation tab, default on). Logs: `nav: on (... actions=N exit=title|semantic|single|none)`,
+  `nav: exit -> sent|no action|failed`, `rect: exit [l,t][r,b]` (bounds only, never the action title).
+  Smoke: the fake notification has "Mute SmokeVoice" + "Exit navigation" debug broadcasts (`NavExitTestReceiver`,
+  logs `test nav: exit|mute received`); two taps via `rect: exit` must give sent + received + `nav: off`
+  (`nav_exit_before|armed|after.png`).
 
 ## App screen (specs/smp-ui.md)
 - `MainActivity` is a settings screen, not a debug page: setup hero (first missing permission only, with the

@@ -26,6 +26,16 @@ final class NavState {
     private static final String EXTRA_POINTS = "android.progressPoints";
     private static final String SEP = " · ";
     private static final Pattern ETA = Pattern.compile("(\\d{1,2}[:.]\\d{2})(\\s?[AP]M)?");
+    /**
+     * Titles of Maps' / Waze's "Exit navigation" action in the languages the owner uses (and a few
+     * more). Matched case-insensitively; the title itself is never logged.
+     */
+    private static final Pattern EXIT = Pattern.compile(
+            "\\b(exit|stop|end|quit|close|quitter|arr\u00EAter|terminer|fermer|salir|terminar|detener"
+            + "|beenden|stoppen|esci|termina|sair|encerrar)\\b"
+            + "|\u0625\u0646\u0647\u0627\u0621|\u0627\u0646\u0647\u0627\u0621|\u0625\u064A\u0642\u0627\u0641"
+            + "|\u0627\u064A\u0642\u0627\u0641|\u062E\u0631\u0648\u062C",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS);
 
     final String pkg;
     final String key;
@@ -38,6 +48,11 @@ final class NavState {
     final int progress;
     final int max;
     final PendingIntent contentIntent;
+    /** The notification's actions (may be empty), and the one that ends navigation (null if none found). */
+    final Notification.Action[] actions;
+    final PendingIntent exitIntent;
+    /** How exitIntent was found: "title", "semantic", "single" or "none" (for logs; never the title). */
+    final String exitHow;
     /** ProgressStyle (API 36) traffic segments / points: lengths, positions and colours; null if none. */
     final int[] segLen;
     final int[] segColor;
@@ -91,6 +106,31 @@ final class NavState {
         progress = p;
         max = m;
         contentIntent = n.contentIntent;
+        actions = n.actions != null ? n.actions.clone() : new Notification.Action[0];
+        PendingIntent ex = null;
+        String how = "none";
+        for (Notification.Action a : actions) {
+            if (a == null || a.actionIntent == null) continue;
+            if (hasInputs(a)) continue; // reply-style actions are never "exit"
+            CharSequence t = a.title;
+            if (t != null && EXIT.matcher(t).find()) { ex = a.actionIntent; how = "title"; break; }
+        }
+        if (ex == null) {
+            for (Notification.Action a : actions) {
+                if (a != null && a.actionIntent != null
+                        && a.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_DELETE
+                        && !hasInputs(a)) {
+                    ex = a.actionIntent; how = "semantic"; break;
+                }
+            }
+        }
+        if (ex == null && actions.length == 1 && actions[0] != null && actions[0].actionIntent != null
+                && !hasInputs(actions[0])) {
+            ex = actions[0].actionIntent;
+            how = "single";
+        }
+        exitIntent = ex;
+        exitHow = how;
 
         String d = null, ins = title;
         if (title != null) {
@@ -130,6 +170,11 @@ final class NavState {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    private static boolean hasInputs(Notification.Action a) {
+        android.app.RemoteInput[] ri = a.getRemoteInputs();
+        return ri != null && ri.length > 0;
     }
 
     /** {values, colours} from a list of ProgressStyle bundles, or null. */
@@ -182,6 +227,7 @@ final class NavState {
         if (pointPos != null) sb.append(" points=").append(pointPos.length);
         sb.append(" eta=").append(eta != null ? "yes" : "no");
         sb.append(" dist=").append(distance != null ? "yes" : "no");
+        sb.append(" actions=").append(actions.length).append(" exit=").append(exitHow);
         return sb.toString();
     }
 
@@ -196,6 +242,7 @@ final class NavState {
         if ((arrow == null) != (o.arrow == null)) sb.append("arrow ");
         if (!java.util.Arrays.equals(segLen, o.segLen) || !java.util.Arrays.equals(segColor, o.segColor)
                 || !java.util.Arrays.equals(pointPos, o.pointPos)) sb.append("segments ");
+        if ((exitIntent == null) != (o.exitIntent == null)) sb.append("exit ");
         return sb.toString().trim();
     }
 }
