@@ -138,6 +138,15 @@ final class Ui {
         return t;
     }
 
+    /** Small group label above a card ("Updates", "About"): 14sp medium, primary colour. */
+    TextView sectionLabel(CharSequence s) {
+        TextView t = label(s, primary, 14);
+        t.setTypeface(MEDIUM);
+        t.setPadding(dp(12), dp(12), dp(12), dp(8));
+        t.setAccessibilityHeading(true);
+        return t;
+    }
+
     /** Card title: 18sp medium in the primary colour. */
     TextView title(CharSequence s) {
         TextView t = label(s, primary, 18);

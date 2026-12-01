@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Header action: Diagnostics (Material 'monitor_heart'-like pulse line) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M3,13h4.24l2.29,-5.35 3.04,10.64c0.12,0.42 0.5,0.71 0.94,0.71h0.02c0.45,-0.01 0.83,-0.32 0.94,-0.76L16.18,11H21v-2h-5.56c-0.46,0 -0.86,0.31 -0.97,0.76l-1.27,5.07 -2.94,-10.3c-0.12,-0.41 -0.48,-0.7 -0.91,-0.72 -0.43,-0.03 -0.82,0.22 -0.99,0.61L6.58,11H3z" />
+</vector>
