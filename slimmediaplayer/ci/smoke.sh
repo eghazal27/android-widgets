@@ -465,6 +465,10 @@ for n in root.iter("node"):
         if v: print(v)
 PY
 }
+to_top() {  # the relaunched activity keeps its scroll position: swipe back to the top
+  adb shell input swipe $((W/2)) $((H*3/10)) $((W/2)) $((H*9/10)) 250; sleep 0.4
+  adb shell input swipe $((W/2)) $((H*3/10)) $((W/2)) $((H*9/10)) 250; sleep 1
+}
 centre() {  # $1 = dump name, $2 = exact text -> "x y"
   python3 - "$OUT/$1.ui.xml" "$2" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
@@ -513,16 +517,14 @@ else
 fi
 # Setup state: notification access taken away -> the hero asks for it.
 adb shell cmd notification disallow_listener "$PKG/$PKG.MediaListener"; sleep 1
-adb shell input keyevent KEYCODE_BACK; sleep 1   # finish MainActivity: relaunch at the top
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2; to_top
 shot app_setup 0 >/dev/null
 ts=$(dump app_setup)
 need "$ts" setup "Allow notification access" "Open notification access"
 absent "$ts" setup "SlimMediaPlayer is active"
 adb shell cmd notification allow_listener "$PKG/$PKG.MediaListener"; sleep 1
 # Master switch from the UI: tap the row, the hero says "off", tap again (warn-only).
-adb shell input keyevent KEYCODE_BACK; sleep 1
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2; to_top
 tm2=$(dump app_main_again)
 xy=$(centre app_main_again "Lock-screen player")
 if [ -n "$xy" ]; then
@@ -538,9 +540,8 @@ else
 fi
 adb shell am start -n "$PKG/.TestPlayerActivity" --ez bar_enabled true >/dev/null
 # Dark theme (screenshots only).
-adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell cmd uimode night yes >/dev/null 2>&1; sleep 2
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2; to_top
 shot app_main_dark 0 >/dev/null
 adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1.5
 shot app_main_dark_bottom 0 >/dev/null
@@ -548,7 +549,6 @@ dump app_main_dark_bottom >/dev/null
 xy=$(centre app_main_dark_bottom "About & diagnostics")
 if [ -n "$xy" ]; then adb shell input tap $xy; sleep 3; shot app_diagnostics_dark 0 >/dev/null; adb shell input keyevent KEYCODE_BACK; fi
 adb shell cmd uimode night no >/dev/null 2>&1
-adb shell logcat -d -s LockBar | grep -m2 "restricted-settings" | tee -a "$OUT/summary.txt"
 
 adb logcat -d > "$OUT/logcat.txt"
 eventlog > "$OUT/eventlog_final.txt"

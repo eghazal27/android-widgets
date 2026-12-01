@@ -204,8 +204,8 @@ limited to `instance`, creating/destroying `dts`, forwarding events, and preserv
 
 ## App screen (specs/smp-ui.md)
 - `MainActivity` is a settings screen, not a debug page: setup hero (first missing permission only, with the
-  "Allow restricted settings" help when the `access_restricted_settings` app-op is not allowed or a step was
-  tried once without success), then cards: Lock-screen player (master switch `bar_enabled`, default on;
+  "Allow restricted settings" help once a step's button was tapped and the permission is still off; the
+  `access_restricted_settings` app-op is not readable by apps: SecurityException on the emulator), then cards: Lock-screen player (master switch `bar_enabled`, default on;
   off = `LockBarService.refresh()` treats it as nothing to show: `bar hidden (off)`, no scan, no nav row),
   Navigation, Double-tap to sleep (Advanced expander), Updates (one row, `Updater.State`), About & diagnostics.
 - `DiagnosticsActivity`: version / permissions / flags, "How to test", the event log (Copy / Share / Clear).

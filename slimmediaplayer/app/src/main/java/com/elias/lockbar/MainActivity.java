@@ -1,7 +1,6 @@
 package com.elias.lockbar;
 
 import android.app.Activity;
-import android.app.AppOpsManager;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -13,9 +12,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Process;
 import android.provider.Settings;
-import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -193,7 +190,8 @@ public class MainActivity extends Activity {
         boolean setup = !(notif && acc);
         if (lastSetup != null && lastSetup != setup && hero.getParent() != null
                 && hero.getParent().getParent() instanceof View) {
-            ((View) hero.getParent().getParent()).scrollTo(0, 0);
+            View scroll = (View) hero.getParent().getParent();
+            scroll.post(() -> scroll.scrollTo(0, 0));
         }
         lastSetup = setup;
         hero.removeAllViews();
@@ -233,7 +231,9 @@ public class MainActivity extends Activity {
         hero.setBackground(Ui.rounded(ui.heroSetup, ui.dp(36)));
         final int step = notif ? 2 : 1;
         if (askedStep != 0 && askedStep != step) askedStep = 0;
-        boolean blocked = restrictedByAppOp() || askedStep == step;
+        // The restricted-settings app-op (android:access_restricted_settings) is not readable by apps
+        // (SecurityException on the API 35 emulator), so only the "tried once, still off" rule is used.
+        boolean blocked = askedStep == step;
         if (!notif && !acc) {
             TextView n = ui.label("Step " + step + " of 2", ui.heroSetupText, 13);
             n.setTypeface(Ui.MEDIUM);
@@ -266,20 +266,6 @@ public class MainActivity extends Activity {
             hero.addView(ui.button("Open App info", false, v -> open(new Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())))),
                     Ui.fullWidth(ui.dp(12)));
-        }
-    }
-
-    /** True only when the restricted-settings app-op is readable and not allowed. */
-    private boolean restrictedByAppOp() {
-        try {
-            AppOpsManager ops = getSystemService(AppOpsManager.class);
-            int mode = ops.unsafeCheckOpNoThrow("android:access_restricted_settings",
-                    Process.myUid(), getPackageName());
-            Log.i(LockBarService.TAG, "ui: restricted-settings app-op mode=" + mode);
-            return mode != AppOpsManager.MODE_ALLOWED;
-        } catch (Exception e) {
-            Log.i(LockBarService.TAG, "ui: restricted-settings app-op unreadable (" + e.getClass().getSimpleName() + ")");
-            return false;
         }
     }
 
