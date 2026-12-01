@@ -1,0 +1,27 @@
+11:12:19  preview: timeout
+11:12:14  preview: shown
+11:12:14  saved: Pictures/Snapshot/Lock screen/Snapshot_20261201-111214.png 1080x2400 776 ms
+11:12:13  capture: test app=keyguard label=Lock screen
+11:11:59  preview: timeout
+11:11:54  preview: shown
+11:11:54  saved: Pictures/Snapshot/Home screen/Snapshot_20261201-111152.png 1080x2400 2005 ms
+11:11:52  capture: test app=com.google.android.apps.nexuslauncher label=Home screen
+11:11:45  preview: timeout
+11:11:40  preview: shown
+11:11:40  saved: Pictures/Snapshot/Settings/Snapshot_20261201-111139.png 1080x2400 345 ms
+11:11:39  capture: tile app=com.android.settings label=Settings
+11:11:28  preview: timeout
+11:11:23  preview: shown
+11:11:23  saved: Pictures/Snapshot/Settings/Snapshot_20261201-111123.png 1080x2400 299 ms
+11:11:23  capture: notification app=com.android.settings label=Settings
+11:11:22  test: notification action fired
+11:11:14  preview: timeout
+11:11:14  test: sentinel false
+11:11:12  deleted: 1000000018 (1)
+11:11:09  preview: shown
+11:11:09  saved: Pictures/Snapshot/Settings/Snapshot_20261201-111107.png 1080x2400 1663 ms
+11:11:06  capture: test app=com.android.settings label=Settings
+11:11:02  test: sentinel true
+11:10:57  button: rect [964,928][1080,1044]
+11:10:55  service connected
+    

@@ -1,0 +1,4 @@
+11:11:23  preview: shown
+11:11:23  saved: Pictures/Snapshot/Settings/Snapshot_20261201-111123.png 1080x2400 299 ms
+11:11:23  capture: notification app=com.android.settings label=Settings
+11:11:22  test: notification action fired
