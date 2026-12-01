@@ -190,6 +190,15 @@ note "== navigation row (fake Maps notification from the debug build)"
 # Debug builds allow their own package in MediaListener; TestPlayerActivity --es nav on|off posts /
 # cancels an ongoing CATEGORY_NAVIGATION notification ("6.5 km · Turn left to stay on SmokeStreet").
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+# Earlier steps (uiautomator dump, posted notifications) can leave the screen timed out (the keyguard's
+# own ~10 s activity timeout): start from an awake lock screen with the media pill up.
+adb shell input keyevent KEYCODE_WAKEUP
+for i in $(seq 1 20); do case "$(barstate)" in "bar shown"*|"bar back"*) break;; esac; sleep 0.5; done
+sleep 2
+note "  before nav: $(barstate)"
+# Keep it awake during the section (keyguard timeout): poke user activity every 4 s.
+( for i in $(seq 1 25); do adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; sleep 4; done ) &
+KEEPAWAKE=$!
 rect_now() { eventlog | grep -m1 -oE 'rect: pill \[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | tr '\n' ' '; }
 rect_h() { set -- $1; [ $# -eq 4 ] && echo $(( $4 - $2 )) || echo 0; }
 wait_rect_change() {  # $1 = old rect; waits up to 10 s for a different rect line
@@ -260,6 +269,7 @@ fi
 adb shell am start -n "$PKG/.TestPlayerActivity" --es nav off >/dev/null; sleep 1
 adb shell am start -n "$PKG/.TestPlayerActivity" >/dev/null; sleep 3
 note "  restored: $(barstate)"
+kill $KEEPAWAKE 2>/dev/null; wait $KEEPAWAKE 2>/dev/null
 
 note "== notification shade"
 # The full notification list pulled down over the lock screen: the pill must hide.
