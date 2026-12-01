@@ -1,0 +1,38 @@
+a11y attempt 1: com.elias.snapshot/com.elias.snapshot.SnapService
+     Bound services:{Service[label=Snapshot, feedbackType[FEEDBACK_GENERIC], capabilities=129, eventTypes=[TYPE_WINDOW_STATE_CHANGED, TYPE_WINDOWS_CHANGED], notificationTimeout=100, requestA11yBtn=false]}
+     Enabled services:{{com.elias.snapshot/com.elias.snapshot.SnapService}}
+[com.google.android.tts][com.google.android.googlequicksearchbox][com.elias.snapshot][com.google.android.as][com.google.android.inputmethod.latin][com.google.android.apps.wellbeing][com.google.android.googlequicksearchbox][com.google.android.apps.nexuslauncher]}]
+A11yWindow[AccessibilityWindowInfo[title=SnapshotButton, displayId=0, id=10, taskId=-1, type=TYPE_ACCESSIBILITY_OVERLAY, layer=2, region=SkRegion((964,928,1080,1044)), bounds=Rect(964, 928 - 1080, 1044), focused=false, active=false, pictureInPicture=false, transitionTime=48336, hasParent=false, isAnchored=false, hasChildren=false]]
+wm size: 1080x2400
+== Settings in front, sentinel on
+button rect: 964 928 1080 1044 
+live screen magenta fraction in rect: 1.000
+ok   button visible on the live screen (sentinel pixels)
+== capture (test hook)
+10:38:23  capture: test app=com.android.settings label=Settings
+saved: Pictures/Snapshot/Settings/Snapshot_20261201-103823.png 1080x2400 1270 ms
+ok   saved: line logged
+ok   preview: shown logged
+newest file in Settings/: Snapshot_20261201-103823.png (before: 0)
+ok   file exists under Pictures/Snapshot/Settings/
+saved png: 1080x2400 content
+ok   PNG size == wm size (1080x2400)
+ok   PNG not uniformly black
+saved png magenta fraction in rect: 0.000
+ok   button hidden in the saved PNG
+== delete_last
+ok   delete_last removed Snapshot_20261201-103823.png
+== notification
+ok   ongoing notification with a Capture action
+== quick-settings tile
+10:38:37  capture: tile app=com.android.settings label=Settings
+ok   tile produced a new file (0 -> 1)
+== home screen
+10:38:47  capture: test app=com.google.android.apps.nexuslauncher label=Home screen
+ok   home-screen capture in 'Home screen/'
+== lock screen (tile)
+keyguard: 
+10:38:47  capture: test app=com.google.android.apps.nexuslauncher label=Home screen
+warn lock-screen capture in 'Lock screen/'
+== verdict
+result: PASS

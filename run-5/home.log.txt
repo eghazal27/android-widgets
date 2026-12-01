@@ -1,0 +1,17 @@
+10:38:50  preview: shown
+10:38:50  saved: Pictures/Snapshot/Home screen/Snapshot_20261201-103848.png 1080x2400 1784 ms
+10:38:47  capture: test app=com.google.android.apps.nexuslauncher label=Home screen
+10:38:43  preview: timeout
+10:38:38  preview: shown
+10:38:38  saved: Pictures/Snapshot/Settings/Snapshot_20261201-103837.png 1080x2400 293 ms
+10:38:37  capture: tile app=com.android.settings label=Settings
+10:38:31  test: sentinel false
+10:38:29  preview: timeout
+10:38:28  deleted: 1000000018 (1)
+10:38:24  preview: shown
+10:38:24  saved: Pictures/Snapshot/Settings/Snapshot_20261201-103823.png 1080x2400 1270 ms
+10:38:23  capture: test app=com.android.settings label=Settings
+10:38:18  test: sentinel true
+10:38:13  button: rect [964,928][1080,1044]
+10:38:12  service connected
+    
