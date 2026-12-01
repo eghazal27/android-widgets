@@ -14,7 +14,9 @@
         android:icon="@android:drawable/ic_media_play"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
-        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.Smp">
+        <!-- Back from a non-Now tab returns to Now (OnBackInvokedCallback in MainActivity). -->
+        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.Smp"
+            android:enableOnBackInvokedCallback="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -214,4 +214,14 @@ limited to `instance`, creating/destroying `dts`, forwarding events, and preserv
 - Privacy: `trackShade()` logs only `sysui: shade | lock screen | other`; `EventLog.read()` drops older
   `sysui: "<title>"` lines. No notification / screen text in `EventLog` or logcat (smoke gate, canaries
   `SmokeNotif` / `SmokePane` / nav text).
-- Smoke "app screens" section (last): `app_main*.png`, `app_diagnostics*.png`, `app_setup.png`, dark variants.
+- Tabs (branch feat/smp-tabs): `MainActivity` is one Activity with a bottom navigation bar (icon in a 64x32 dp
+  pill tinted with the accent when selected + always-visible label) and five pages kept alive and shown / hidden:
+  **Now** (hero, live preview of the pill from the active media session + `MediaListener.current()` nav state, polled
+  1 s while visible; master switch), **Player** (mirror of the master switch, how the pill behaves, hiding Android's
+  media card), **Navigation** (Maps / Waze switches, hide-Maps-card help), **Sleep** (add widget, tile / shortcut,
+  Advanced expander), **Settings** (updates, About & diagnostics, App info). Each page: fixed header (30sp title +
+  Diagnostics icon), scrolling column. Selected tab: `savedInstanceState` + pref `ui_tab` (forced to Now while setup
+  is incomplete). Back on a non-Now tab returns to Now (`OnBackInvokedCallback`, `enableOnBackInvokedCallback=true`).
+  Tabs are announced as tabs (`android.app.ActionBar$Tab` class name, selected, collection item n of 5).
+- Smoke "app screens" section (last): every tab via bottom-bar bounds (`app_tab_<name>.png`, `_dark`), title +
+  per-tab texts gated, back -> Now gated, diagnostics, `app_now_navigating.png`, `app_setup.png`, master switch.

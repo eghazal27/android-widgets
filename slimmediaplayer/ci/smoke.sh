@@ -466,8 +466,8 @@ for n in root.iter("node"):
 PY
 }
 to_top() {  # the relaunched activity keeps its scroll position: swipe back to the top
-  adb shell input swipe $((W/2)) $((H*3/10)) $((W/2)) $((H*9/10)) 250; sleep 0.4
-  adb shell input swipe $((W/2)) $((H*3/10)) $((W/2)) $((H*9/10)) 250; sleep 1
+  adb shell input swipe $((W/2)) $((H*3/10)) $((W/2)) $((H*7/10)) 250; sleep 0.4
+  adb shell input swipe $((W/2)) $((H*3/10)) $((W/2)) $((H*7/10)) 250; sleep 1
 }
 centre() {  # $1 = dump name, $2 = exact text -> "x y"
   python3 - "$OUT/$1.ui.xml" "$2" <<'PY'
@@ -482,6 +482,28 @@ for n in root.iter("node"):
         print((l + r) // 2, (t + b) // 2); break
 PY
 }
+# Tabs: $1 = dump, $2 = mode, $3 = tab name.
+#   tab   -> "x y" of the bottom-bar item (text or content-desc, centre in the bottom 15%)
+#   title -> "ok" if the page title (exact text) is in the top 25% of the screen
+#   sel   -> "ok" if the bottom-bar item is selected="true"
+tabq() {
+  python3 - "$OUT/$1.ui.xml" "$2" "$3" "$H" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+f, mode, name, H = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+try:
+    root = ET.parse(f).getroot()
+except Exception:
+    sys.exit()
+for n in root.iter("node"):
+    l, t, r, b = map(int, re.findall(r"\d+", n.get("bounds", "[0,0][0,0]")))
+    cy = (t + b) // 2
+    if mode == "title" and n.get("text") == name and cy < H * 0.25:
+        print("ok"); break
+    if mode in ("tab", "sel") and name in (n.get("text"), n.get("content-desc")) and cy > H * 0.85:
+        if mode == "tab": print((l + r) // 2, cy); break
+        if n.get("selected") == "true": print("ok"); break
+PY
+}
 need() {  # $1 = texts, $2 = screen, rest = required regexes
   local texts="$1" scr="$2"; shift 2
   for want in "$@"; do echo "$texts" | grep -qE "$want" || APP_FAIL="$APP_FAIL; $scr: missing \"$want\""; done
@@ -490,44 +512,88 @@ absent() {
   local texts="$1" scr="$2"; shift 2
   for bad in "$@"; do echo "$texts" | grep -qF "$bad" && APP_FAIL="$APP_FAIL; $scr: unexpected \"$bad\""; done
 }
+TABS="Now Player Navigation Sleep Settings"
+CUR=""   # name of the last dump (used to find the bottom bar)
+# gotab <tab> <shot name>: tap the bottom-bar item (bounds from the last dump), screenshot, dump,
+# require the page title + the selected tab. Page texts -> $GT (no subshell: APP_FAIL must stick).
+gotab() {
+  local name="$1" shotname="$2" xy
+  GT=""
+  [ -n "$CUR" ] || { CUR=gotab_pre; dump "$CUR" >/dev/null; }
+  xy=$(tabq "$CUR" tab "$name")
+  if [ -z "$xy" ]; then dump gotab_retry >/dev/null; CUR=gotab_retry; xy=$(tabq "$CUR" tab "$name"); fi
+  if [ -z "$xy" ]; then APP_FAIL="$APP_FAIL; no bottom-bar item \"$name\""; return; fi
+  adb shell input tap $xy; sleep 1.2
+  shot "$shotname" 0 >/dev/null
+  GT=$(dump "$shotname"); CUR="$shotname"
+  [ "$(tabq "$shotname" title "$name")" = ok ] || APP_FAIL="$APP_FAIL; $shotname: page title \"$name\" not shown"
+  [ "$(tabq "$shotname" sel "$name")" = ok ] || APP_WARN="$APP_WARN; $shotname: tab \"$name\" not marked selected"
+}
+relaunch() {  # paused first, so the relaunch re-runs onResume
+  adb shell input keyevent KEYCODE_HOME; sleep 1
+  adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
+  CUR=""
+}
+
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
-shot app_main 0 >/dev/null
-tm=$(dump app_main)
-# Below the fold: scroll, then dump again (the first dump only has what is on screen).
-adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1.5
-shot app_main_bottom 0 >/dev/null
-tb=$(dump app_main_bottom)
-tmain=$(printf '%s\n%s\n' "$tm" "$tb")
-need "$tmain" main "SlimMediaPlayer is active" "Lock-screen player" "Navigation" "Double-tap to sleep" \
-  "Add widget to home screen" "About & diagnostics" "Build [0-9]+"
-absent "$tmain" main "Grant" "Allow restricted settings" "How to test" "Event log"
-# Expanders open (look only).
-xy=$(centre app_main_bottom "Advanced")
-if [ -n "$xy" ]; then adb shell input tap $xy; sleep 1; shot app_main_advanced 0 >/dev/null; adb shell input tap $xy; sleep 0.5; fi
-xy=$(centre app_main_bottom "About & diagnostics")
+CUR=""
+gotab Now app_tab_now; tnow=$GT
+need "$tnow" now "SlimMediaPlayer is active" "On your lock screen" "Lock-screen player"
+gotab Player app_tab_player; tplayer=$GT
+need "$tplayer" player "Lock-screen player" "Show on the lock screen" "Using the pill" "Android's own media card"
+gotab Navigation app_tab_navigation; tnav=$GT
+need "$tnav" navigation "Turn-by-turn" "Google Maps" "Waze" "Hide Maps' own lock-screen card"
+gotab Sleep app_tab_sleep; tsleep=$GT
+need "$tsleep" sleep "Double-tap to sleep" "Add widget to home screen" "Quick Settings tile" "Advanced"
+# Advanced expander open (look + its switches present).
+xy=$(centre app_tab_sleep "Advanced")
+if [ -n "$xy" ]; then
+  adb shell input tap $xy; sleep 1; shot app_tab_sleep_advanced 0 >/dev/null
+  tadv=$(dump app_tab_sleep_advanced)
+  need "$tadv" sleep-advanced "Show widget outline" "Sleep icon in the app drawer" "Anywhere on the home screen" "On the lock screen"
+  adb shell input tap $xy; sleep 0.5; CUR=app_tab_sleep_advanced
+fi
+gotab Settings app_tab_settings; tset=$GT
+need "$tset" settings "Build [0-9]+" "About & diagnostics"
+tall=$(printf '%s\n%s\n%s\n%s\n%s\n' "$tnow" "$tplayer" "$tnav" "$tsleep" "$tset")
+absent "$tall" tabs "Grant" "Allow restricted settings" "How to test" "Event log"
+# Back from another tab returns to Now (and does not leave the app).
+adb shell input keyevent KEYCODE_BACK; sleep 1.2
+shot app_back 0 >/dev/null
+dump app_back >/dev/null; CUR=app_back
+[ "$(tabq app_back title Now)" = ok ] || APP_FAIL="$APP_FAIL; back from Settings did not return to Now"
+# Diagnostics: Settings > About & diagnostics.
+gotab Settings app_tab_settings2
+xy=$(centre app_tab_settings2 "About & diagnostics")
 if [ -n "$xy" ]; then
   adb shell input tap $xy; sleep 3
   shot app_diagnostics 0 >/dev/null
   td=$(dump app_diagnostics)
   need "$td" diagnostics "Diagnostics" "Event log" "^Copy$" "^Share$" "^Clear$"
   echo "$td" | grep -qE "$CANARY" && APP_FAIL="$APP_FAIL; diagnostics dump holds a canary string"
-  adb shell input keyevent KEYCODE_BACK; sleep 1
+  adb shell input keyevent KEYCODE_BACK; sleep 1.2
+  dump app_after_diag >/dev/null; CUR=app_after_diag
+  [ "$(tabq app_after_diag title Settings)" = ok ] || APP_WARN="$APP_WARN; back from Diagnostics did not land on Settings"
 else
   APP_FAIL="$APP_FAIL; no \"About & diagnostics\" row to tap"
 fi
+# Live preview while navigating (warn-only): the debug nav notification, then the Now tab.
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav on >/dev/null; sleep 3
+relaunch
+gotab Now app_now_navigating; tpv=$GT
+echo "$tpv" | grep -q "Navigating" || APP_WARN="$APP_WARN; Now preview does not say 'Navigating' with the nav notification up"
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav off >/dev/null; sleep 2
 # Setup state: notification access taken away -> the hero asks for it.
 adb shell cmd notification disallow_listener "$PKG/$PKG.MediaListener"; sleep 1
-adb shell input keyevent KEYCODE_HOME; sleep 1   # paused, so the relaunch re-runs onResume
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2; to_top
-shot app_setup 0 >/dev/null
-ts=$(dump app_setup)
+relaunch
+gotab Now app_setup; ts=$GT
 need "$ts" setup "Allow notification access" "Open notification access"
 absent "$ts" setup "SlimMediaPlayer is active"
 adb shell cmd notification allow_listener "$PKG/$PKG.MediaListener"; sleep 1
-# Master switch from the UI: tap the row, the hero says "off", tap again (warn-only).
-adb shell input keyevent KEYCODE_HOME; sleep 1   # paused, so the relaunch re-runs onResume
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2; to_top
-tm2=$(dump app_main_again)
+# Master switch from the UI (Now tab): tap the row, the hero says "off", tap again (warn-only).
+relaunch
+gotab Now app_main_again; to_top
+dump app_main_again >/dev/null
 xy=$(centre app_main_again "Lock-screen player")
 if [ -n "$xy" ]; then
   adb shell input tap $xy; sleep 1.5
@@ -536,22 +602,31 @@ if [ -n "$xy" ]; then
   toff=$(dump app_main_off)
   echo "$toff" | grep -q "SlimMediaPlayer is off" || APP_WARN="$APP_WARN; hero not 'off' after the switch tap"
   case "$pref" in *false*) ;; *) APP_WARN="$APP_WARN; bar_enabled not false after the switch tap ($pref)";; esac
-  xy=$(centre app_main_off "Lock-screen player"); [ -n "$xy" ] && adb shell input tap $xy; sleep 1
+  # The Player tab's switch mirrors it.
+  CUR=app_main_off; gotab Player app_player_off; tpo=$GT
+  xy2=$(centre app_player_off "Show on the lock screen")
+  [ -n "$xy2" ] && { adb shell input tap $xy2; sleep 1; }
+  pref=$(adb shell run-as "$PKG" cat shared_prefs/lockbar.xml 2>/dev/null | grep -oE 'name="bar_enabled" value="[a-z]+"' || true)
+  case "$pref" in *true*) ;; *) APP_WARN="$APP_WARN; Player tab switch did not turn bar_enabled back on ($pref)";; esac
 else
   APP_WARN="$APP_WARN; no Lock-screen player row to tap"
 fi
-adb shell am start -n "$PKG/.TestPlayerActivity" --ez bar_enabled true >/dev/null
-# Dark theme (screenshots only).
-adb shell cmd uimode night yes >/dev/null 2>&1; sleep 2
-adb shell input keyevent KEYCODE_HOME; sleep 1   # paused, so the relaunch re-runs onResume
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2; to_top
-shot app_main_dark 0 >/dev/null
-adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1.5
-shot app_main_dark_bottom 0 >/dev/null
-dump app_main_dark_bottom >/dev/null
-xy=$(centre app_main_dark_bottom "About & diagnostics")
-if [ -n "$xy" ]; then adb shell input tap $xy; sleep 3; shot app_diagnostics_dark 0 >/dev/null; adb shell input keyevent KEYCODE_BACK; fi
-adb shell cmd uimode night no >/dev/null 2>&1
+adb shell am start -n "$PKG/.TestPlayerActivity" --ez bar_enabled true >/dev/null; sleep 1
+# Dark theme: every tab again. The theme switch recreates the activity: the selected tab must survive.
+relaunch
+gotab Player app_tab_player_predark
+adb shell cmd uimode night yes >/dev/null 2>&1; sleep 3
+dump app_dark_recreated >/dev/null; CUR=app_dark_recreated
+[ "$(tabq app_dark_recreated title Player)" = ok ] || APP_WARN="$APP_WARN; selected tab (Player) not kept across the dark-mode recreate"
+for t in $TABS; do
+  lc=$(echo "$t" | tr 'A-Z' 'a-z')
+  gotab "$t" "app_tab_${lc}_dark"
+done
+xy=$(centre app_tab_settings_dark "About & diagnostics")
+if [ -n "$xy" ]; then adb shell input tap $xy; sleep 3; shot app_diagnostics_dark 0 >/dev/null; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+adb shell cmd uimode night no >/dev/null 2>&1; sleep 2
+# Leave the app on Now for the next run.
+relaunch; gotab Now app_end
 
 adb logcat -d > "$OUT/logcat.txt"
 eventlog > "$OUT/eventlog_final.txt"
@@ -588,7 +663,7 @@ for line in sys.stdin:
 if [ -n "$priv" ]; then note "FAIL notification / SystemUI text in the event log or logcat: $priv"; FAIL=1
 else note "ok   no notification or SystemUI text in the event log / logcat ($(grep -hoE 'sysui: [a-z ]+$' "$OUT"/*.log.txt "$OUT/eventlog_final.txt" 2>/dev/null | sort -u | tr '\n' ',' ))"; fi
 # App screens.
-if [ -z "$APP_FAIL" ]; then note "ok   app screens: main, diagnostics, setup state (app_*.png)"
+if [ -z "$APP_FAIL" ]; then note "ok   app screens: 5 tabs light + dark, back -> Now, diagnostics, setup state (app_*.png)"
 else note "FAIL app screens${APP_FAIL}"; FAIL=1; fi
 [ -n "$APP_WARN" ] && note "warn app screens${APP_WARN}"
 if [ -n "$be_off" ]; then note "ok   lock-screen player switch off -> 'bar hidden (off)' ($be1, back: $be2)"
