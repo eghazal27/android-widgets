@@ -109,18 +109,18 @@ final class NavState {
         actions = n.actions != null ? n.actions.clone() : new Notification.Action[0];
         PendingIntent ex = null;
         String how = "none";
-        for (Notification.Action a : actions) {
-            if (a == null || a.actionIntent == null) continue;
-            if (hasInputs(a)) continue; // reply-style actions are never "exit"
-            CharSequence t = a.title;
-            if (t != null && EXIT.matcher(t).find()) { ex = a.actionIntent; how = "title"; break; }
+        for (Notification.Action ac : actions) {
+            if (ac == null || ac.actionIntent == null) continue;
+            if (hasInputs(ac)) continue; // reply-style actions are never "exit"
+            CharSequence t = ac.title;
+            if (t != null && EXIT.matcher(t).find()) { ex = ac.actionIntent; how = "title"; break; }
         }
         if (ex == null) {
-            for (Notification.Action a : actions) {
-                if (a != null && a.actionIntent != null
-                        && a.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_DELETE
-                        && !hasInputs(a)) {
-                    ex = a.actionIntent; how = "semantic"; break;
+            for (Notification.Action ac : actions) {
+                if (ac != null && ac.actionIntent != null
+                        && ac.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_DELETE
+                        && !hasInputs(ac)) {
+                    ex = ac.actionIntent; how = "semantic"; break;
                 }
             }
         }
