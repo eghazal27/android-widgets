@@ -71,6 +71,10 @@ shot() {
 note "== lock + wake"
 adb shell input keyevent KEYCODE_SLEEP; sleep 3
 adb shell input keyevent KEYCODE_WAKEUP
+# Keep the locked screen lit until the screensaver section: the keyguard's own 10 s timeout
+# otherwise turns it off and later checks read a stale state over black screenshots.
+( while true; do adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; sleep 3; done ) &
+KEEPER=$!
 s1=$(shot locked_1s 1 | tail -1)
 s4=$(shot locked_4s 3 | tail -1)
 s9=$(shot locked_9s 5 | tail -1)
@@ -305,6 +309,7 @@ note "  $(eventlog | grep -m1 -oE 'cover: .*' || echo 'cover: (no line)')"
 adb shell dumpsys window windows 2>/dev/null | grep -iE 'Window\{[^}]*volume' | head -2 | tee -a "$OUT/summary.txt"
 v2=$(shot volume_off 5 | tail -1)
 
+kill $KEEPER 2>/dev/null; wait $KEEPER 2>/dev/null
 note "== screensaver (dream)"
 # The keyguard stays locked under a screensaver: the bar must hide ("bar hidden (dream)").
 dreamsvc=$(adb shell cmd package query-services --brief -a android.service.dreams.DreamService 2>/dev/null | grep / | head -1 | tr -d ' \r')
