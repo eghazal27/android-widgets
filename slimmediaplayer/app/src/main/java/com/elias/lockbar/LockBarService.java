@@ -2225,6 +2225,8 @@ public class LockBarService extends AccessibilityService {
         int navH = "two-row".equals(mode) ? dp(NAV_ROW_DP) : "nav-only".equals(mode) ? dp(NAV_ONLY_DP) : 0;
         int pad = "two-row".equals(mode) ? navH : 0;
         p.setPadding(0, pad, 0, 0);
+        // The nav row sits in the padding (negative margin): don't clip it away; the outline still clips.
+        p.setClipToPadding(false);
         if (navRow != null) {
             FrameLayout.LayoutParams nlp = (FrameLayout.LayoutParams) navRow.getLayoutParams();
             nlp.height = Math.max(1, navH);
