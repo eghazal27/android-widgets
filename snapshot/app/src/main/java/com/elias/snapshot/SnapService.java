@@ -65,6 +65,9 @@ public class SnapService extends AccessibilityService implements SensorEventList
     static final String PREF_NOTIF = "notif_on";
     static final String PREF_SHAKE = "shake_on";
     static final String PREF_SENTINEL = "sentinel";
+    static final String PREF_PREVIEW = "preview_on";
+    static final String PREF_BTN_SIZE = "button_size_dp";     // 36 | 44 | 56
+    static final String PREF_BTN_ALPHA = "button_alpha_pct";  // 35 | 60 | 90
     private static final String PREF_BX = "button_x", PREF_BY = "button_y";
     private static final String CHANNEL = "ready";
     private static final int NOTIF_ID = 1;
@@ -78,6 +81,7 @@ public class SnapService extends AccessibilityService implements SensorEventList
     private SharedPreferences prefs;
     private View button;
     private WindowManager.LayoutParams buttonLp;
+    private int buttonSizeDp;
     private View preview;
     private Uri previewUri;
     private boolean inFlight;
@@ -163,7 +167,9 @@ public class SnapService extends AccessibilityService implements SensorEventList
 
     /** Re-reads the toggles (called by MainActivity when one changes). */
     void applySettings() {
+        if (button != null && buttonSizeDp != sizeDp()) removeButton();   // size changed: re-add
         if (prefs.getBoolean(PREF_BUTTON, true)) addButton(); else removeButton();
+        applySentinel();
         if (prefs.getBoolean(PREF_NOTIF, true)) postNotification();
         else getSystemService(NotificationManager.class).cancel(NOTIF_ID);
         if (prefs.getBoolean(PREF_SHAKE, false)) startShake(); else stopShake();
@@ -265,6 +271,11 @@ public class SnapService extends AccessibilityService implements SensorEventList
                             main.removeCallbacks(captureWatchdog);
                             inFlight = false;
                             if (uri == null) { refreshButton(); toast("Couldn't save the screenshot"); return; }
+                            if (!prefs.getBoolean(PREF_PREVIEW, true)) {
+                                EventLog.add(SnapService.this, "preview: off");
+                                refreshButton();
+                                return;
+                            }
                             try { showPreview(uri, shot, locked); } finally { refreshButton(); }
                         });
                     }, "snapshot-save").start();
@@ -361,10 +372,17 @@ public class SnapService extends AccessibilityService implements SensorEventList
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
+    private int sizeDp() {
+        int v = prefs.getInt(PREF_BTN_SIZE, 44);
+        return Math.max(32, Math.min(64, v));
+    }
+
     private void addButton() {
         if (button != null) return;
         View b = new View(this);
-        buttonLp = new WindowManager.LayoutParams(dp(44), dp(44),
+        buttonSizeDp = sizeDp();
+        b.setContentDescription("Take screenshot");
+        buttonLp = new WindowManager.LayoutParams(dp(buttonSizeDp), dp(buttonSizeDp),
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
@@ -406,7 +424,7 @@ public class SnapService extends AccessibilityService implements SensorEventList
             d.setShape(GradientDrawable.OVAL);
             d.setColor(Color.argb(255, 0x30, 0x30, 0x30));
             d.setStroke(dp(2), Color.WHITE);
-            button.setAlpha(0.6f);
+            button.setAlpha(Math.max(20, Math.min(100, prefs.getInt(PREF_BTN_ALPHA, 60))) / 100f);
         }
         button.setBackground(d);
     }
@@ -426,7 +444,7 @@ public class SnapService extends AccessibilityService implements SensorEventList
         android.graphics.Insets in = m.getWindowInsets().getInsetsIgnoringVisibility(
                 WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
                         | WindowInsets.Type.mandatorySystemGestures());
-        int size = dp(44);
+        int size = dp(buttonSizeDp > 0 ? buttonSizeDp : 44);
         int minX = 0, maxX = b.width() - size;
         int minY = in.top, maxY = b.height() - in.bottom - size;
         if (buttonLp.y < 0) buttonLp.y = b.height() / 3;
@@ -490,6 +508,7 @@ public class SnapService extends AccessibilityService implements SensorEventList
     private void showPreview(Uri uri, Bitmap shot, boolean locked) {
         hidePreview();   // a new capture replaces the old card (old file kept)
         previewUri = uri;
+        String mime = Saver.mime(this, uri);
         int pad = dp(8);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
@@ -518,7 +537,7 @@ public class SnapService extends AccessibilityService implements SensorEventList
                                 | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
             }));
             actions.addView(action(android.R.drawable.ic_menu_share, "Share", () -> {
-                Intent send = new Intent(Intent.ACTION_SEND).setType("image/png")
+                Intent send = new Intent(Intent.ACTION_SEND).setType(mime)
                         .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 send.setClipData(ClipData.newRawUri("", uri));
                 startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -531,11 +550,11 @@ public class SnapService extends AccessibilityService implements SensorEventList
             actions.addView(action(android.R.drawable.ic_menu_edit, "Edit", () -> {
                 int fl = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION
                         | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-                Intent edit = new Intent(Intent.ACTION_EDIT).setDataAndType(uri, "image/png").addFlags(fl);
+                Intent edit = new Intent(Intent.ACTION_EDIT).setDataAndType(uri, mime).addFlags(fl);
                 try {
                     startActivity(edit);
                 } catch (ActivityNotFoundException e) {
-                    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/png")
+                    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 }
             }));

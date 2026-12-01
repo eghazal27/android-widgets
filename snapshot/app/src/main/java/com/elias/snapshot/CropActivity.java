@@ -64,7 +64,8 @@ public class CropActivity extends Activity {
         if (r.width() < 2 || r.height() < 2) { finish(); return; }
         Bitmap out = Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height());
         try (OutputStream os = getContentResolver().openOutputStream(uri, "wt")) {
-            out.compress(Bitmap.CompressFormat.PNG, 100, os);
+            boolean jpeg = "image/jpeg".equals(Saver.mime(this, uri));
+            out.compress(jpeg ? Bitmap.CompressFormat.JPEG : Bitmap.CompressFormat.PNG, jpeg ? 95 : 100, os);
             EventLog.add(this, "cropped: " + r.width() + "x" + r.height());
             Toast.makeText(this, "Cropped", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {

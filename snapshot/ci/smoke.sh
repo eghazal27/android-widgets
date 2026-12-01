@@ -6,6 +6,9 @@
 # logged; delete_last removes the file.
 # Also gated: notification Capture action (real PendingIntent via the debug hook), home-screen folder,
 # and when provable: shade not in a tile capture, lock-screen capture. Unprovable steps only warn.
+# App screens (last): every tab light + dark with its title and selected bar item, the gallery lists
+# every capture still on disk (count + folders) and opens the viewer, Diagnostics, back -> Capture,
+# remembered tab.
 set -u
 APK="${1:-snapshot.apk}"
 PKG=com.elias.snapshot
@@ -213,6 +216,228 @@ else
   note "warn no lock-screen capture in the new log lines (keyguard ${kg:-unknown}); lock-screen path not proven"
 fi
 adb shell locksettings clear --old 1234 >/dev/null 2>&1
+
+# ---------------------------------------------------------------- app screens
+# Last: uiautomator dumps suspend accessibility services. Every tab light + dark (screenshots
+# app_tab_*.png), titles + selected tab asserted, the gallery must list the captures made above.
+note "== app screens"
+adb shell svc power stayon true
+adb shell input keyevent KEYCODE_WAKEUP; sleep 1
+adb shell wm dismiss-keyguard; sleep 1
+adb shell input keyevent KEYCODE_HOME; sleep 1
+W=${SIZE%x*}; H=${SIZE#*x}
+APP_FAIL=""; APP_WARN=""
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+dump() {  # $1 = name -> $OUT/$1.ui.xml, prints the texts (text + content-desc), one per line
+  timeout 40 adb shell uiautomator dump /sdcard/smoke_app.xml >/dev/null 2>&1
+  adb shell cat /sdcard/smoke_app.xml > "$OUT/$1.ui.xml" 2>/dev/null
+  python3 - "$OUT/$1.ui.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit()
+for n in root.iter("node"):
+    for k in ("text", "content-desc"):
+        v = n.get(k)
+        if v: print(v)
+PY
+}
+# centre <dump> <mode> <value>: "x y" of the first node whose text equals (mode=text) or whose
+# content-desc starts with (mode=descpre) the value.
+centre() {
+  python3 - "$OUT/$1.ui.xml" "$2" "$3" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit()
+mode, v = sys.argv[2], sys.argv[3]
+for n in root.iter("node"):
+    ok = n.get("text") == v if mode == "text" else (n.get("content-desc") or "").startswith(v)
+    if ok:
+        l, t, r, b = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((l + r) // 2, (t + b) // 2); break
+PY
+}
+# tabq <dump> <mode> <tab>: tab -> "x y" of the clickable bottom-bar item (bottom 15%);
+# title -> "ok" if the page title is in the top 25%; sel -> "ok" if the bar item is selected.
+tabq() {
+  python3 - "$OUT/$1.ui.xml" "$2" "$3" "$H" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+f, mode, name, H = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+try:
+    root = ET.parse(f).getroot()
+except Exception:
+    sys.exit()
+for n in root.iter("node"):
+    l, t, r, b = map(int, re.findall(r"\d+", n.get("bounds", "[0,0][0,0]")))
+    cy = (t + b) // 2
+    if mode == "title" and n.get("text") == name and cy < H * 0.25:
+        print("ok"); break
+    if mode in ("tab", "sel") and n.get("content-desc") == name and n.get("clickable") == "true" and cy > H * 0.85:
+        if mode == "tab": print((l + r) // 2, cy); break
+        if n.get("selected") == "true": print("ok"); break
+PY
+}
+heading() {  # heading <dump> <text>: "ok" if a node with exactly this text sits above the bottom bar
+  python3 - "$OUT/$1.ui.xml" "$2" "$H" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit()
+for n in root.iter("node"):
+    l, t, r, b = map(int, re.findall(r"\d+", n.get("bounds", "[0,0][0,0]")))
+    if n.get("text") == sys.argv[2] and (t + b) // 2 < int(sys.argv[3]) * 0.85:
+        print("ok"); break
+PY
+}
+need() {  # $1 = texts, $2 = screen, rest = required regexes
+  local texts="$1" scr="$2"; shift 2
+  for want in "$@"; do echo "$texts" | grep -qE "$want" || APP_FAIL="$APP_FAIL; $scr: missing \"$want\""; done
+}
+absent() {
+  local texts="$1" scr="$2"; shift 2
+  for bad in "$@"; do echo "$texts" | grep -qF "$bad" && APP_FAIL="$APP_FAIL; $scr: unexpected \"$bad\""; done
+}
+CUR=""
+gotab() {  # gotab <tab> <shot name>: tap the bar item, screenshot, dump, require title + selection. Texts -> $GT
+  local name="$1" shotname="$2" xy
+  GT=""
+  [ -n "$CUR" ] || { CUR=gotab_pre; dump "$CUR" >/dev/null; }
+  xy=$(tabq "$CUR" tab "$name")
+  if [ -z "$xy" ]; then dump gotab_retry >/dev/null; CUR=gotab_retry; xy=$(tabq "$CUR" tab "$name"); fi
+  if [ -z "$xy" ]; then APP_FAIL="$APP_FAIL; no bottom-bar item \"$name\""; return; fi
+  adb shell input tap $xy; sleep 1.5
+  shot "$shotname"
+  GT=$(dump "$shotname"); CUR="$shotname"
+  [ "$(tabq "$shotname" title "$name")" = ok ] || APP_FAIL="$APP_FAIL; $shotname: page title \"$name\" not shown"
+  [ "$(tabq "$shotname" sel "$name")" = ok ] || APP_FAIL="$APP_FAIL; $shotname: tab \"$name\" not marked selected"
+}
+launch() {  # $@ = extra am args; paused first so onResume runs
+  adb shell input keyevent KEYCODE_HOME; sleep 1
+  adb shell am start -W -n "$PKG/.MainActivity" "$@" >/dev/null; sleep 2.5
+  CUR=""
+}
+TABS="Capture Gallery Options Settings"
+
+# What is on disk (the gallery must show it).
+adb shell "find $DIR -type f \( -name '*.png' -o -name '*.jpg' \)" 2>/dev/null | tr -d '\r' > "$OUT/gallery_files.txt"
+NFILES=$(grep -c . "$OUT/gallery_files.txt")
+FOLDERS=$(sed -E "s#^$DIR/##; s#/[^/]*\$##" "$OUT/gallery_files.txt" | grep -v '\.' | sort -u)
+note "  files on disk: $NFILES in: $(echo "$FOLDERS" | tr '\n' ',' )"
+
+gallery_check() {  # $1 = suffix ("" / _dark): Gallery tab; counts, folders, a thumbnail opens the viewer
+  local sfx="$1" texts more xy tv
+  gotab Gallery "app_tab_gallery$sfx"; texts=$GT
+  need "$texts" "gallery$sfx" "^$NFILES shots?\$"
+  nthumbs=$(echo "$texts" | grep -c '^Screenshot from ')
+  [ "$nthumbs" -gt 0 ] || APP_FAIL="$APP_FAIL; gallery$sfx: no thumbnails"
+  # Scroll down to collect the folders below the fold.
+  adb shell input swipe $((W/2)) $((H*7/10)) $((W/2)) $((H*3/10)) 300; sleep 1
+  more=$(dump "app_tab_gallery${sfx}_scrolled"); shot "app_tab_gallery${sfx}_scrolled"
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    { [ "$(heading "app_tab_gallery$sfx" "$f")" = ok ] || [ "$(heading "app_tab_gallery${sfx}_scrolled" "$f")" = ok ]; } \
+      || APP_FAIL="$APP_FAIL; gallery$sfx: folder \"$f\" not shown"
+  done <<< "$FOLDERS"
+  adb shell input swipe $((W/2)) $((H*3/10)) $((W/2)) $((H*7/10)) 300; sleep 0.4
+  adb shell input swipe $((W/2)) $((H*3/10)) $((W/2)) $((H*7/10)) 300; sleep 1
+  dump "app_tab_gallery${sfx}_top" >/dev/null; CUR="app_tab_gallery${sfx}_top"
+  xy=$(centre "$CUR" descpre "Screenshot from ")
+  if [ -n "$xy" ]; then
+    adb shell input tap $xy; sleep 2
+    shot "app_gallery_viewer$sfx"; tv=$(dump "app_gallery_viewer$sfx")
+    need "$tv" "viewer$sfx" "^Open$" "^Share$" "^Crop$" "^Delete$" "Snapshot_[0-9-]+\.(png|jpg)"
+    adb shell input keyevent KEYCODE_BACK; sleep 1
+    dump app_after_viewer >/dev/null; CUR=app_after_viewer
+    [ "$(tabq app_after_viewer title Gallery)" = ok ] || APP_FAIL="$APP_FAIL; back from the viewer$sfx did not return to Gallery"
+  else
+    APP_FAIL="$APP_FAIL; gallery$sfx: no thumbnail to tap"
+  fi
+}
+
+launch --ei tab 0
+gotab Capture app_tab_capture; tcap=$GT
+need "$tcap" capture "Snapshot is ready" "Take screenshot now" "Floating button" "Shake to capture" \
+  "Notification action" "Quick Settings tile"
+gallery_check ""
+gotab Options app_tab_options; topt=$GT
+need "$topt" options "Sort into app folders" "File format" "^PNG$" "^JPEG$" "Preview card" "^Size$" "^Opacity$"
+absent "$topt" options "JPEG quality"
+# JPEG shows the quality choice and writes the pref; back to PNG (warn-only: behaviour, not look).
+xy=$(centre app_tab_options text JPEG)
+if [ -n "$xy" ]; then
+  adb shell input tap $xy; sleep 1; shot app_tab_options_jpeg; tj=$(dump app_tab_options_jpeg)
+  echo "$tj" | grep -q "JPEG quality" || APP_WARN="$APP_WARN; JPEG quality choice not shown after picking JPEG"
+  adb shell run-as "$PKG" cat shared_prefs/snapshot.xml 2>/dev/null | grep -q 'name="format" value="1"' \
+    || APP_WARN="$APP_WARN; format pref not 1 after picking JPEG"
+  xy=$(centre app_tab_options_jpeg text PNG); [ -n "$xy" ] && { adb shell input tap $xy; sleep 1; }
+  CUR=app_tab_options_jpeg
+fi
+gotab Settings app_tab_settings; tset=$GT
+need "$tset" settings "Build [0-9]+" "Accessibility service" "App info" "About & diagnostics"
+tall=$(printf '%s\n%s\n%s\n' "$tcap" "$topt" "$tset")
+absent "$tall" tabs "Event log" "Refresh log"
+# Back from another tab returns to Capture (and stays in the app).
+adb shell input keyevent KEYCODE_BACK; sleep 1.2
+shot app_back; dump app_back >/dev/null; CUR=app_back
+[ "$(tabq app_back title Capture)" = ok ] || APP_FAIL="$APP_FAIL; back from Settings did not return to Capture"
+# Diagnostics: Settings > About & diagnostics.
+gotab Settings app_tab_settings2
+xy=$(centre app_tab_settings2 text "About & diagnostics")
+if [ -n "$xy" ]; then
+  adb shell input tap $xy; sleep 3
+  shot app_diagnostics; td=$(dump app_diagnostics)
+  need "$td" diagnostics "Diagnostics" "Event log" "^Copy$" "^Share$" "^Clear$" "saved: Pictures/Snapshot/"
+  adb shell input keyevent KEYCODE_BACK; sleep 1.2
+  dump app_after_diag >/dev/null; CUR=app_after_diag
+  [ "$(tabq app_after_diag title Settings)" = ok ] || APP_WARN="$APP_WARN; back from Diagnostics did not land on Settings"
+else
+  APP_FAIL="$APP_FAIL; no \"About & diagnostics\" row to tap"
+fi
+# Remembered tab: Options, leave, relaunch without an extra -> Options.
+gotab Options app_tab_options_pre
+launch
+dump app_remembered >/dev/null; CUR=app_remembered; shot app_remembered
+[ "$(tabq app_remembered title Options)" = ok ] || APP_FAIL="$APP_FAIL; relaunch did not reopen the last tab (Options)"
+
+# Dark theme: every tab again; the recreate keeps the selected tab.
+gotab Gallery app_tab_gallery_predark
+adb shell cmd uimode night yes >/dev/null 2>&1; sleep 3
+dump app_dark_recreated >/dev/null; CUR=app_dark_recreated
+[ "$(tabq app_dark_recreated title Gallery)" = ok ] || APP_WARN="$APP_WARN; selected tab (Gallery) not kept across the dark-mode recreate"
+gotab Capture app_tab_capture_dark
+gallery_check _dark
+gotab Options app_tab_options_dark
+gotab Settings app_tab_settings_dark
+xy=$(centre app_tab_settings_dark text "About & diagnostics")
+if [ -n "$xy" ]; then adb shell input tap $xy; sleep 3; shot app_diagnostics_dark; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+adb shell cmd uimode night no >/dev/null 2>&1; sleep 2
+
+# "Take screenshot now" (warn-only: the dumps above may have suspended the service).
+launch --ei tab 0
+dump app_shoot >/dev/null
+xy=$(centre app_shoot text "Take screenshot now")
+mark
+if [ -n "$xy" ]; then
+  adb shell input tap $xy; sleep 5
+  since > "$OUT/shoot_now.log.txt"
+  if grep -q 'capture: app' "$OUT/shoot_now.log.txt" && grep -q 'saved: ' "$OUT/shoot_now.log.txt"; then
+    note "ok   Take screenshot now -> capture: app + saved:"
+  else
+    note "warn Take screenshot now produced no capture ($(head -2 "$OUT/shoot_now.log.txt" | tr '\n' ' '))"
+  fi
+else
+  note "warn no 'Take screenshot now' button found"
+fi
+launch --ei tab 0
+
+[ -z "$APP_WARN" ] || note "warn app screens:${APP_WARN#;}"
+if [ -z "$APP_FAIL" ]; then note "ok   app screens: tabs (light + dark), gallery, viewer, diagnostics, back, remembered tab"
+else note "FAIL app screens:${APP_FAIL#;}"; FAIL=1; fi
+
 
 adb shell ls -R "$DIR" > "$OUT/files.txt" 2>&1
 adb logcat -d > "$OUT/logcat.txt"
