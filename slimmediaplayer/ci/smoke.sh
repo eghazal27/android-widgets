@@ -355,17 +355,24 @@ eventlog > "$OUT/sleep_tap2.log.txt"
 # Warnings only (experimental / fallback paths).
 unlock_again
 adb shell cmd statusbar add-tile "$PKG/.SleepTile" >/dev/null 2>&1 || true
-adb shell cmd statusbar click-tile "$PKG/.SleepTile" >/dev/null 2>&1 || true
+sleep 3
+dts_tiles=$(adb shell settings get secure sysui_qs_tiles | tr -d '\r')
+case "$dts_tiles" in *SleepTile*) dts_listed=yes;; *) dts_listed=no;; esac
+note "tile listed: $dts_listed"
+adb shell cmd statusbar expand-settings; sleep 2
+adb shell cmd statusbar click-tile "$PKG/.SleepTile" 2>&1 | head -2 | tee -a "$OUT/summary.txt"
 dts_tile=Awake
 for i in 1 2 3 4 5 6; do sleep 0.5; dts_tile=$(wake); [ "$dts_tile" != Awake ] && break; done
 note "after click-tile: $dts_tile"
+dts_tlog=$(eventlog | grep -m1 "sleep: tile" || true)
 unlock_again
 adb shell input keyevent KEYCODE_HOME; sleep 1
 adb shell am start -n "$PKG/.TestPlayerActivity" --ez dts_home true --ei dts_window_ms 1500 >/dev/null
 adb shell input keyevent KEYCODE_HOME; sleep 3
 dts_win1=$(adb shell dumpsys window windows | grep -c "LockBarDts" | tr -d '\r')
 read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
-adb shell input tap $((W/2)) $((H*45/100)); adb shell input tap $((W/2)) $((H*45/100))
+# One adb shell, ~150 ms apart (realistic spacing; separate adb calls land ~30 ms or ~1 s apart).
+adb shell "input tap $((W/2)) $((H*45/100)) & sleep 0.15; input tap $((W/2)) $((H*45/100)); wait"
 dts_any=Awake
 for i in 1 2 3 4 5 6; do sleep 0.5; dts_any=$(wake); [ "$dts_any" != Awake ] && break; done
 note "after 2 taps on the launcher (dts, window=$dts_win1): $dts_any"
@@ -428,7 +435,10 @@ if [ "$dts_t2" != Awake ] && [ -n "$dts_log2" ] && echo "$dts_log2" | grep -q --
 else note "FAIL widget double-tap did not lock ($dts_t2; ${dts_log2:-no log line})"; FAIL=1; fi
 if [ "${dts_aw:-0}" -gt 0 ]; then note "ok   SleepWidget registered with appwidget"; else note "FAIL SleepWidget not in dumpsys appwidget"; FAIL=1; fi
 if [ "${dts_win0:-0}" -eq 0 ]; then note "ok   no LockBarDts window with experimental toggles off"; else note "FAIL LockBarDts window present while off"; FAIL=1; fi
-case "$dts_tile" in Awake) note "warn click-tile did not lock";; *) note "ok   QS tile locked ($dts_tile)";; esac
-if grep -q "dts: outside #2" "$OUT/sleep_dts.log.txt"; then note "ok   dts saw two outside touches"; else note "warn dts: no 'outside #2' (window=$dts_win1)"; fi
+if [ "$dts_tile" != Awake ] && echo "$dts_tlog" | grep -q -- "-> ok"; then note "ok   QS tile locked ($dts_tile)"
+else note "FAIL QS tile did not lock ($dts_tile, listed=$dts_listed, ${dts_tlog:-no log line})"; FAIL=1; fi
+# Experimental, warn-only.
+o2=$(grep -m1 "dts: outside #2" "$OUT/sleep_dts.log.txt" || true)
+if [ -n "$o2" ]; then note "warn-only dts saw two outside touches: ${o2##*  }"; else note "warn dts: no 'outside #2' (window=$dts_win1)"; fi
 case "$dts_any" in Awake) note "warn dts did not lock on two launcher taps";; *) note "ok   dts locked on two launcher taps ($dts_any)";; esac
 exit $FAIL

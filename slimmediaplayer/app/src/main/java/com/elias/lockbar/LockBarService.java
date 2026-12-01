@@ -991,6 +991,11 @@ public class LockBarService extends AccessibilityService {
 
     // ---------------------------------------------------------------- SystemUI layout
 
+    /** Any touch on our own pill cancels a pending double-tap-to-sleep (DtsDetector). */
+    private void pillTouched(MotionEvent e) {
+        if (dts != null && e.getActionMasked() == MotionEvent.ACTION_DOWN) dts.ownTouch();
+    }
+
     /** Content-changed events are noisy, so they are only requested while the bar may be on screen. */
     private void setContentEvents(boolean on) {
         if (on == contentEvents) return;
@@ -1815,6 +1820,7 @@ public class LockBarService extends AccessibilityService {
             boolean swiped;
 
             @Override public boolean onTouch(View v, MotionEvent e) {
+                pillTouched(e);
                 if (bar == null) return false;
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
@@ -2178,6 +2184,7 @@ public class LockBarService extends AccessibilityService {
         }
         // Subtle press feedback; returns false so the click still fires.
         b.setOnTouchListener((v, e) -> {
+            pillTouched(e);
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     v.animate().scaleX(0.86f).scaleY(0.86f).setDuration(90)
