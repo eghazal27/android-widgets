@@ -127,6 +127,8 @@ fi
 hook --ez sentinel false
 sleep 2
 
+# Waits (up to $1 s) for a "saved: " line after mark(); the emulator sometimes needs >5 s to save.
+waitsaved() { local i; for i in $(seq 1 $(( $1 * 2 ))); do since | grep -q 'saved: ' && return; sleep 0.5; done; }
 # Only the log lines written since mark() (the log is newest first).
 mark() { MARK=$(eventlog | head -1); }
 since() { eventlog | awk -v f="$MARK" '$0==f{exit} {print}'; }
@@ -152,7 +154,7 @@ gate "$(echo "$ours" | grep -q 'Capture' && echo ok)" "ongoing notification with
 adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 6   # old preview gone
 mark; nb=$(count Settings)
 hook --es do notification
-sleep 5
+sleep 3; waitsaved 12
 since > "$OUT/notification_action.log.txt"
 note "  $(grep -m1 -E 'test: notification' "$OUT/notification_action.log.txt")"
 gate "$(grep -q 'capture: notification' "$OUT/notification_action.log.txt" && grep -q 'saved: ' "$OUT/notification_action.log.txt" && echo ok)" "Capture action PendingIntent fired -> capture: notification + saved: (new lines only)"
@@ -188,7 +190,7 @@ adb shell cmd statusbar collapse >/dev/null 2>&1
 note "== home screen"
 adb shell input keyevent KEYCODE_HOME; sleep 7
 mark
-hook --es do capture; sleep 5
+hook --es do capture; sleep 3; waitsaved 12
 since > "$OUT/home.log.txt"
 grep -m1 -E 'capture: ' "$OUT/home.log.txt" | tee -a "$OUT/summary.txt"
 gate "$(grep -q 'saved: Pictures/Snapshot/Home screen/' "$OUT/home.log.txt" && [ "$(count 'Home screen')" -gt 0 ] && echo ok)" "home-screen capture saved in 'Home screen/'"

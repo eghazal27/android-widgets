@@ -107,6 +107,7 @@ public class SnapService extends AccessibilityService implements SensorEventList
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) stopShake();
             else if (prefs.getBoolean(PREF_SHAKE, false)) startShake();
             refreshButton();
+            ensureNotification();
         }
     };
 
@@ -151,6 +152,7 @@ public class SnapService extends AccessibilityService implements SensorEventList
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null) {
             String p = e.getPackageName().toString();
             if (!p.equals(getPackageName())) lastPkg = p;
+            if (SystemClock.uptimeMillis() - lastNotifCheck > 15000) ensureNotification();
         }
         refreshButton();
     }
@@ -636,6 +638,25 @@ public class SnapService extends AccessibilityService implements SensorEventList
     }
 
     // ---------------------------------------------------------------- notification
+
+    private long lastNotifCheck;
+
+    /**
+     * The "Snapshot ready" notification can disappear without us (Android 14+ lets the user swipe
+     * ongoing notifications away; seen gone on the CI emulator too): put it back when it is missing.
+     */
+    private void ensureNotification() {
+        lastNotifCheck = SystemClock.uptimeMillis();
+        if (prefs == null || !prefs.getBoolean(PREF_NOTIF, true)) return;
+        try {
+            for (android.service.notification.StatusBarNotification sbn
+                    : getSystemService(NotificationManager.class).getActiveNotifications()) {
+                if (sbn.getId() == NOTIF_ID) return;
+            }
+        } catch (Exception ignored) { }
+        EventLog.add(this, "notification: missing, posted again");
+        postNotification();
+    }
 
     private void postNotification() {
         NotificationManager nm = getSystemService(NotificationManager.class);
