@@ -1,0 +1,15 @@
+/sdcard/Pictures/Snapshot:
+Home screen
+Lock screen
+Settings
+
+/sdcard/Pictures/Snapshot/Home screen:
+Snapshot_20261201-133316.png
+Snapshot_20261201-133552.png
+
+/sdcard/Pictures/Snapshot/Lock screen:
+Snapshot_20261201-133338.png
+
+/sdcard/Pictures/Snapshot/Settings:
+Snapshot_20261201-133249.png
+Snapshot_20261201-133304.png

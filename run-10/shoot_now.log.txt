@@ -1,0 +1,4 @@
+13:35:53  preview: shown
+13:35:53  saved: Pictures/Snapshot/Home screen/Snapshot_20261201-133552.png 1080x2400 1101 ms
+13:35:51  capture: app app=com.google.android.apps.nexuslauncher label=Home screen
+13:35:50  app: take screenshot now

@@ -1,0 +1,3 @@
+13:33:04  preview: shown
+13:33:04  saved: Pictures/Snapshot/Settings/Snapshot_20261201-133304.png 1080x2400 367 ms
+13:33:04  capture: tile app=com.android.settings label=Settings

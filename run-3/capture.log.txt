@@ -1,7 +1,0 @@
-10:26:52  preview: shown
-10:26:52  saved: Pictures/Snapshot/Settings/Snapshot_20261201-102651.png 1080x2400 1051 ms
-10:26:50  capture: test app=com.android.settings label=Settings
-10:26:46  test: sentinel true
-10:26:40  button: rect [964,928][1080,1044]
-10:26:39  service connected
-    

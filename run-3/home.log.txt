@@ -1,3 +1,0 @@
-10:27:37  preview: shown
-10:27:37  saved: Pictures/Snapshot/Home screen/Snapshot_20261201-102736.png 1080x2400 1473 ms
-10:27:35  capture: test app=com.google.android.apps.nexuslauncher label=Home screen
