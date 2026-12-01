@@ -1,0 +1,6 @@
+14:40:00  rect: pill [151,1808][929,1955] of 1080x2400
+14:39:59  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+14:39:59  nav: row media
+14:39:59  nav: off (removed)
+14:39:59  test nav: exit received
+14:39:59  nav: exit -> sent

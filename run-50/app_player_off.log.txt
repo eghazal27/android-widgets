@@ -1,0 +1,101 @@
+14:43:23  service connected
+14:43:23  using: com.elias.lockbar
+14:43:23  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:43:19  service connected
+14:43:19  using: com.elias.lockbar
+14:43:19  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:43:15  service connected
+14:43:15  using: com.elias.lockbar
+14:43:15  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:43:12  service connected
+14:43:12  using: com.elias.lockbar
+14:43:12  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:43:08  using: com.elias.lockbar
+14:43:08  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:43:08  notification access OK
+14:43:05  service connected
+14:43:05  sessions: none
+14:43:05  ERROR no notification access - grant it in SlimMediaPlayer
+14:43:02  service connected
+14:43:02  sessions: none
+14:43:02  ERROR no notification access - grant it in SlimMediaPlayer
+14:42:55  nothing worth showing
+14:42:55  sessions: none
+14:42:53  nav: off (removed)
+14:42:52  service connected
+14:42:52  using: com.elias.lockbar
+14:42:52  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:49  service connected
+14:42:49  using: com.elias.lockbar
+14:42:49  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:41  nav: on (self; title text arrow progress=30/100 segments=3 eta=yes dist=yes actions=2 exit=title)
+14:42:40  service connected
+14:42:40  using: com.elias.lockbar
+14:42:40  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:37  service connected
+14:42:37  using: com.elias.lockbar
+14:42:37  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:32  service connected
+14:42:32  using: com.elias.lockbar
+14:42:32  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:28  service connected
+14:42:28  using: com.elias.lockbar
+14:42:28  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:24  service connected
+14:42:24  using: com.elias.lockbar
+14:42:24  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:20  service connected
+14:42:20  using: com.elias.lockbar
+14:42:20  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:17  service connected
+14:42:17  using: com.elias.lockbar
+14:42:17  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:13  service connected
+14:42:13  using: com.elias.lockbar
+14:42:13  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:10  service connected
+14:42:10  using: com.elias.lockbar
+14:42:10  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:06  service connected
+14:42:06  using: com.elias.lockbar
+14:42:06  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:42:02  service connected
+14:42:02  using: com.elias.lockbar
+14:42:02  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:41:58  bar hidden
+14:41:56  bar back
+14:41:56  shade: off nodes=17
+14:41:55  bar hidden (shade)
+14:41:55  shade: on (bouncer keypad keys=10) nodes=27
+14:41:53  rect: pill [151,1808][929,1955] of 1080x2400
+14:41:52  bar shown over lock screen
+14:41:52  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+14:41:50  bar hidden (off)
+14:41:50  rect: pill [151,1808][929,1955] of 1080x2400
+14:41:49  bar shown over lock screen
+14:41:49  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+14:41:46  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:41:45  dts: detached
+14:41:44  sleep: dts home -> ok
+14:41:44  dts: outside #2 dt=157
+14:41:44  dts: outside #1 dt=-1
+14:41:41  dts: attached (home)
+14:41:39  bar hidden
+14:41:39  shade: off nodes=17
+14:41:37  bar hidden (shade)
+14:41:37  shade: on (bouncer keypad keys=9) nodes=26
+14:41:37  rect: pill [151,1808][929,1955] of 1080x2400
+14:41:35  bar shown over lock screen
+14:41:35  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+14:41:34  sysui: lock screen
+14:41:33  sleep: tile -> ok
+14:41:32  sysui: shade
+14:41:28  bar hidden
+14:41:26  bar back
+14:41:26  shade: off nodes=17
+14:41:26  bar hidden (shade)
+14:41:26  shade: on (bouncer keypad keys=10) nodes=27
+14:41:25  rect: pill [151,1808][929,1955] of 1080x2400
+14:41:24  bar shown over lock screen
+14:41:24  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+    
