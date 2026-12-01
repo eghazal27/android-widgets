@@ -608,9 +608,14 @@ public class LockBarService extends AccessibilityService {
         for (CharSequence t : e.getText()) if (t != null) sb.append(t).append(' ');
         if (e.getContentDescription() != null) sb.append(e.getContentDescription());
         String text = sb.toString().trim();
-        if (!text.equals(lastSysui)) {
-            lastSysui = text;
-            EventLog.add(this, "sysui: \"" + text + "\"");
+        // Log only the pane title (first text item, truncated): the rest can be notification content.
+        String pane = "";
+        for (CharSequence t : e.getText()) { if (t != null) { pane = t.toString().trim(); break; } }
+        if (pane.isEmpty() && e.getContentDescription() != null) pane = e.getContentDescription().toString().trim();
+        if (pane.length() > 24) pane = pane.substring(0, 24) + "...";
+        if (!pane.equals(lastSysui)) {
+            lastSysui = pane;
+            EventLog.add(this, "sysui: \"" + pane + "\"");
         }
         String low = text.toLowerCase(java.util.Locale.ROOT);
         if (low.contains("shade") || low.contains("quick settings") || low.contains("notification")) {
@@ -879,6 +884,7 @@ public class LockBarService extends AccessibilityService {
 
     private void refresh() {
         if (!connected || km == null) return;
+        nav = MediaListener.current();
         boolean awake = isAwake();
         boolean locked = km.isKeyguardLocked();
         if (!awake || !locked) {
@@ -2224,7 +2230,7 @@ public class LockBarService extends AccessibilityService {
         String mode = nav == null ? "media" : expanded ? "expanded" : media ? "two-row" : "nav-only";
         if (nav != null && navRow == null) {
             navRow = new NavRow(this);
-            navRow.setOnClickListener(v -> NavLauncher.tap(this, nav, km, main));
+            navRow.setOnClickListener(v -> NavLauncher.tap(this, nav, km, main, () -> kgLeaving));
             p.addView(navRow, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, dp(NAV_ROW_DP), Gravity.TOP));
         }

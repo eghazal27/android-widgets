@@ -52,7 +52,9 @@ public class MediaListener extends NotificationListenerService {
         SharedPreferences p = getSharedPreferences(LockBarService.PREFS, MODE_PRIVATE);
         if (MAPS.equals(pkg)) return p.getBoolean(PREF_NAV, true);
         if (WAZE.equals(pkg)) return p.getBoolean(PREF_NAV, true) && p.getBoolean(PREF_WAZE, false);
-        return debuggable && pkg.equals(getPackageName()) && p.getBoolean(PREF_NAV, true);
+        // Debug self-test; "nav_self"=false makes our own package a non-allowed one (look-alike test).
+        return debuggable && pkg.equals(getPackageName()) && p.getBoolean(PREF_NAV, true)
+                && p.getBoolean("nav_self", true);
     }
 
     @Override
@@ -136,6 +138,14 @@ public class MediaListener extends NotificationListenerService {
             }
         }
         if (best == old) return;
+        // Text/progress updates (~1/s from Maps) only matter while the pill can be on screen.
+        boolean onOff = (best == null) != (old == null);
+        if (!onOff) {
+            if (best.changedFields(old).isEmpty() && best.arrow == old.arrow) return;
+            android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+            android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+            if (km == null || !km.isKeyguardLocked() || pm == null || !pm.isInteractive()) return;
+        }
         Runnable r = sink;
         if (r != null) r.run();
     }

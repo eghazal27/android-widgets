@@ -224,10 +224,18 @@ r2=$(wait_rect_change "$r1"); h2=$(rect_h "$r2")
 note "  pill height after nav off: ${h2}px (before nav: ${h0}px)"
 [ "$h2" != "$h0" ] && NAV_FAIL="$NAV_FAIL; height after nav off ${h2}px != ${h0}px"
 non_before=$(eventlog | grep -c 'nav: on' || true)
-adb shell cmd notification post -S bigtext -t "6.5 km · Turn left to stay on SmokeStreet" smoke_nav_fake "Arrive 7:36 AM" >/dev/null 2>&1
+# Look-alike: a real nav-shaped notification (ongoing, CATEGORY_NAVIGATION, progress, same title) from a
+# package that is NOT on the allow-list (debug pref takes our own package off it for this step).
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav lookalike >/dev/null; sleep 3
+la=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -cE "NotificationRecord.*pkg=$PKG" || true)
+note "  look-alike posted (records of ours: $la)"
+[ "${la:-0}" -lt 1 ] && NAV_WARN="$NAV_WARN; look-alike notification not seen in dumpsys"
+# Plus a shell-posted one with the same text (properly quoted).
+adb shell "cmd notification post -S bigtext -t '6.5 km · Turn left to stay on SmokeStreet' smoke_nav_fake 'Arrive 7:36 AM'" >/dev/null 2>&1
 sleep 3
 non_after=$(eventlog | grep -c 'nav: on' || true)
-[ "$non_after" != "$non_before" ] && NAV_FAIL="$NAV_FAIL; look-alike from com.android.shell produced 'nav: on'"
+[ "$non_after" != "$non_before" ] && NAV_FAIL="$NAV_FAIL; look-alike from a non-allowed package produced 'nav: on'"
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav off >/dev/null; sleep 1
 adb shell cmd notification cancel smoke_nav_fake >/dev/null 2>&1 || true
 # Nav with no media session: the pill shows the nav row alone.
 adb shell am start -n "$PKG/.TestPlayerActivity" --es state stop >/dev/null; sleep 3
@@ -375,8 +383,8 @@ case "$band2" in ok*) note "ok   pill still in the bottom band with a notificati
 if [ -z "$NAV_FAIL" ]; then note "ok   nav row: on/off, +${grow} dp, two-row + nav-only, bottom band, look-alike ignored"
 else note "FAIL nav row${NAV_FAIL}"; FAIL=1; fi
 [ -n "$NAV_WARN" ] && note "warn nav row${NAV_WARN}"
-if cat "$OUT"/*.log.txt "$OUT/eventlog_final.txt" 2>/dev/null | grep -q SmokeStreet; then
-  note "FAIL notification text (SmokeStreet) found in the event log"; FAIL=1
+if cat "$OUT"/*.log.txt "$OUT/eventlog_final.txt" 2>/dev/null | grep -qE 'SmokeStreet|SmokeNotif|Turn left|Arrive 7|must stay at the bottom'; then
+  note "FAIL notification text found in the event log (incl. sysui lines): $(cat "$OUT"/*.log.txt "$OUT/eventlog_final.txt" | grep -m1 -oE '.{0,40}(SmokeStreet|SmokeNotif|Turn left|Arrive 7|must stay at the bottom).{0,10}')"; FAIL=1
 else note "ok   no notification text in the event log"; fi
 case "$place" in *"(by ids"*) note "ok   placed by SystemUI ids";;
   *) note "warn placed by fallback percentages (lock icon / shortcut ids not found)";; esac

@@ -27,7 +27,10 @@ public class TestPlayerActivity extends Activity {
         super.onCreate(savedInstanceState);
         String navArg = getIntent().getStringExtra("nav");
         if (navArg != null) {
-            nav("on".equals(navArg));
+            // "lookalike": same nav-shaped notification, but our package is taken off the allow-list.
+            getSharedPreferences(LockBarService.PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("nav_self", !"lookalike".equals(navArg)).commit();
+            nav(!"off".equals(navArg));
             finish();
             return;
         }
