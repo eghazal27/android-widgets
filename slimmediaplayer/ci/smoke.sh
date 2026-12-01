@@ -247,6 +247,47 @@ adb shell wm dismiss-keyguard; sleep 1
 adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER
 u=$(shot unlocked 2 | tail -1)
 
+note "== double-tap to sleep (specs/double-tap.md)"
+wake() { adb shell dumpsys power | grep -m1 -oE 'mWakefulness=[A-Za-z]+' | cut -d= -f2; }
+unlock_again() {
+  adb shell input keyevent KEYCODE_WAKEUP; sleep 1
+  adb shell wm dismiss-keyguard; sleep 1
+  adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 2
+}
+dts_aw=$(adb shell dumpsys appwidget | grep -c "SleepWidget" | tr -d '\r')
+dts_win0=$(adb shell dumpsys window windows | grep -c "LockBarDts" | tr -d '\r')
+adb shell input keyevent KEYCODE_HOME; sleep 1
+adb shell am start -n "$PKG/.TestPlayerActivity" --es sleep tap1 >/dev/null; sleep 2
+dts_t1=$(wake); note "after tap1: $dts_t1"
+adb shell am start -n "$PKG/.TestPlayerActivity" --es sleep tap2 >/dev/null
+dts_t2=Awake
+for i in 1 2 3 4 5 6; do sleep 0.5; dts_t2=$(wake); [ "$dts_t2" != Awake ] && break; done
+note "after tap2: $dts_t2"
+dts_log2=$(eventlog | grep -m1 "sleep: widget double-tap" || true)
+note "log: ${dts_log2:-none}"
+eventlog > "$OUT/sleep_tap2.log.txt"
+
+# Warnings only (experimental / fallback paths).
+unlock_again
+adb shell cmd statusbar add-tile "$PKG/.SleepTile" >/dev/null 2>&1 || true
+adb shell cmd statusbar click-tile "$PKG/.SleepTile" >/dev/null 2>&1 || true
+dts_tile=Awake
+for i in 1 2 3 4 5 6; do sleep 0.5; dts_tile=$(wake); [ "$dts_tile" != Awake ] && break; done
+note "after click-tile: $dts_tile"
+unlock_again
+adb shell input keyevent KEYCODE_HOME; sleep 1
+adb shell am start -n "$PKG/.TestPlayerActivity" --ez dts_home true --ei dts_window_ms 1500 >/dev/null
+adb shell input keyevent KEYCODE_HOME; sleep 3
+dts_win1=$(adb shell dumpsys window windows | grep -c "LockBarDts" | tr -d '\r')
+read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
+adb shell input tap $((W/2)) $((H*45/100)); adb shell input tap $((W/2)) $((H*45/100))
+dts_any=Awake
+for i in 1 2 3 4 5 6; do sleep 0.5; dts_any=$(wake); [ "$dts_any" != Awake ] && break; done
+note "after 2 taps on the launcher (dts, window=$dts_win1): $dts_any"
+eventlog > "$OUT/sleep_dts.log.txt"
+adb exec-out screencap -p > "$OUT/sleep_dts.png"
+adb shell am start -n "$PKG/.TestPlayerActivity" --ez dts_home false --ei dts_window_ms 0 >/dev/null 2>&1 || true
+
 adb logcat -d > "$OUT/logcat.txt"
 eventlog > "$OUT/eventlog_final.txt"
 echo "---- event log (newest first) ----"; cat "$OUT/eventlog_final.txt"
@@ -290,4 +331,13 @@ case "$v2" in "bar shown"*|"bar back"*) note "ok   back after the volume panel";
 case "$q1" in "bar hidden"*) note "ok   hidden with quick settings open";; *) note "warn not hidden with QS open ($q1)";; esac
 case "$q2" in "bar shown"*|"bar back"*) note "ok   back after quick settings closed";; *) note "warn not back after QS closed ($q2)";; esac
 case "$u" in "bar hidden"*) note "ok   gone after unlock";; *) note "warn state after unlock: $u";; esac
+# Double-tap to sleep (gates, then experimental warnings).
+case "$dts_t1" in Awake) note "ok   one widget tap keeps the screen on";; *) note "FAIL one widget tap changed wakefulness ($dts_t1)"; FAIL=1;; esac
+if [ "$dts_t2" != Awake ] && [ -n "$dts_log2" ] && echo "$dts_log2" | grep -q -- "-> ok"; then note "ok   widget double-tap locked the screen ($dts_t2)"
+else note "FAIL widget double-tap did not lock ($dts_t2; ${dts_log2:-no log line})"; FAIL=1; fi
+if [ "${dts_aw:-0}" -gt 0 ]; then note "ok   SleepWidget registered with appwidget"; else note "FAIL SleepWidget not in dumpsys appwidget"; FAIL=1; fi
+if [ "${dts_win0:-0}" -eq 0 ]; then note "ok   no LockBarDts window with experimental toggles off"; else note "FAIL LockBarDts window present while off"; FAIL=1; fi
+case "$dts_tile" in Awake) note "warn click-tile did not lock";; *) note "ok   QS tile locked ($dts_tile)";; esac
+if grep -q "dts: outside #2" "$OUT/sleep_dts.log.txt"; then note "ok   dts saw two outside touches"; else note "warn dts: no 'outside #2' (window=$dts_win1)"; fi
+case "$dts_any" in Awake) note "warn dts did not lock on two launcher taps";; *) note "ok   dts locked on two launcher taps ($dts_any)";; esac
 exit $FAIL

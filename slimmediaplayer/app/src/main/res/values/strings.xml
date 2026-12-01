@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">SlimMediaPlayer</string>
     <string name="a11y_description">Shows a slim media control bar on the lock screen. To hide under the notification shade, quick settings and the volume panel, and to sit between the lock icon and the bottom shortcuts, it reads the layout of the system lock screen (positions, sizes and internal names of its elements). It does not read the text of notifications or the content of your apps.</string>
+    <string name="sleep_label">Sleep</string>
+    <string name="sleep_widget_label">Double-tap to sleep</string>
+    <string name="sleep_widget_desc">Invisible. Resize it over empty space; double-tap there to lock the phone.</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.elias.lockbar;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -24,6 +25,22 @@ public class TestPlayerActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Double-tap-to-sleep hooks for ci/smoke.sh (a widget can't be placed from adb).
+        Intent in = getIntent();
+        if (in.hasExtra("dts_window_ms")) DtsDetector.maxDtOverride = in.getIntExtra("dts_window_ms", 0);
+        android.content.SharedPreferences.Editor ed = getSharedPreferences(LockBarService.PREFS, MODE_PRIVATE).edit();
+        if (in.hasExtra("dts_home")) ed.putBoolean(Sleep.PREF_DTS_HOME, in.getBooleanExtra("dts_home", false));
+        if (in.hasExtra("dts_lock")) ed.putBoolean(Sleep.PREF_DTS_LOCK, in.getBooleanExtra("dts_lock", false));
+        ed.apply();
+        String sleep = in.getStringExtra("sleep");
+        if (sleep != null || in.hasExtra("dts_window_ms") || in.hasExtra("dts_home") || in.hasExtra("dts_lock")) {
+            android.content.Context app = getApplicationContext();
+            if (sleep != null) SleepGesture.tap(app);
+            if ("tap2".equals(sleep)) new android.os.Handler(android.os.Looper.getMainLooper())
+                    .postDelayed(() -> SleepGesture.tap(app), 150);
+            finish();
+            return;
+        }
         if (session == null) {
             session = new MediaSession(getApplicationContext(), "SlimMediaPlayerTest");
             session.setCallback(new MediaSession.Callback() {
