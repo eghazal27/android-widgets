@@ -78,6 +78,10 @@ final class Ui {
         scroll.setBackgroundColor(bg);
         scroll.setClipToPadding(false);
         scroll.setFillViewport(true);
+        // A focused full-screen ScrollView gets the default focus highlight, which greyed out
+        // the whole Diagnostics screen in light mode.
+        scroll.setDefaultFocusHighlightEnabled(false);
+        scroll.setFocusable(false);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), 0, dp(16), 0);
@@ -286,6 +290,16 @@ final class Ui {
             if (onChange != null) onChange.accept(on);
         });
         row.setStateDescription(sw.isChecked() ? "On" : "Off");
+        // TalkBack: announce the row as a switch with its checked state.
+        row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName("android.widget.Switch");
+                info.setCheckable(true);
+                info.setChecked(sw.isChecked());
+            }
+        });
         row.setClickable(true);
         row.setFocusable(true);
         row.setBackground(rounded(Color.TRANSPARENT, dp(16)));
@@ -409,6 +423,7 @@ final class Ui {
     /** "›" in a fixed 24 dp box, so rotating it does not shift the row. */
     TextView chevron(int color) {
         TextView chev = label("›", color, 24);
+        chev.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         chev.setGravity(Gravity.CENTER);
         chev.setLineSpacing(0, 1f);
         chev.setIncludeFontPadding(false);
