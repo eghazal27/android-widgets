@@ -1,0 +1,67 @@
+10:07:39  dts: outside #2 dt=28
+10:07:39  dts: outside #1 dt=-1
+10:07:36  dts: attached (home)
+10:07:25  sysui: "Lock screen"
+10:07:25  bar hidden
+10:07:25  shade: off nodes=14
+10:07:23  bar hidden (shade)
+10:07:23  shade: on (bouncer keypad keys=10) nodes=27
+10:07:23  rect: pill [151,1808][929,1955] of 1080x2400
+10:07:22  sysui: "Lock screen SmokeNotif The 10:07 Tue, Dec 1 T-Mobile Wifi signal full. 100% Device locked"
+10:07:22  bar shown over lock screen
+10:07:22  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+10:07:20  sysui: "Lock screen 10:07 Tue, Dec 1 T-Mobile Wifi signal full. 100% Device locked"
+10:07:20  sysui: "Notification shade."
+10:07:20  sleep: widget double-tap -> ok
+10:07:14  sysui: "Lock screen"
+10:07:14  bar hidden
+10:07:11  bar back
+10:07:11  shade: off nodes=17
+10:07:10  bar hidden (shade)
+10:07:10  shade: on (bouncer keypad keys=10) nodes=27
+10:07:10  ids+: keyguard_security_container,pinEntry,key1,key2,key3,key4,key5,key6,key7,key8,key9,delete_button,key0,key_enter,emergency_call_button,digit_text
+10:07:05  sessions: com.elias.lockbar PAUSED LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+10:06:58  bar back
+10:06:58  sysui: "Lock screen SmokeNotif The 10:06 Tue, Dec 1 Device locked"
+10:06:58  win: app=false keyguardWin=true leaving=false
+10:06:54  scan: no SystemUI tree (turn the accessibility service off and on?)
+10:06:54  win: app=true keyguardWin=false leaving=true (app window covers 100% of screen)
+10:06:53  sysui: "Lock screen"
+10:06:51  bar hidden (dream)
+10:06:40  bar back
+10:06:40  cover: widgets page / dream overlay / volume panel off
+10:06:38  bar hidden (volume)
+10:06:38  cover: volume panel on (id volume_dialog in window "null")
+10:06:37  sysui: "Media volume controls"
+10:06:25  bar back
+10:06:25  shade: off nodes=15
+10:06:25  bar hidden (shade)
+10:06:25  shade: on (id=quick_settings_panel 0-21% tiles=0) nodes=15
+10:06:25  ids+: quick_settings_panel,slider
+10:05:50  ids+: notification_stack_scroller,lockscreen_clock_view,expandableNotificationRow
+10:05:40  rect: pill [151,1808][929,1955] of 1080x2400
+10:05:39  service connected
+10:05:39  bar shown over lock screen
+10:05:39  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+10:05:39  shade: off nodes=13
+10:05:39  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+10:05:39  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+10:05:39  win: app=false keyguardWin=true leaving=false
+10:05:39  using: com.elias.lockbar
+10:05:39  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+10:05:38  bar hidden
+10:05:08  rect: pill [151,1808][929,1955] of 1080x2400
+10:05:08  bar shown over lock screen
+10:05:07  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+10:05:07  shade: off nodes=13
+10:05:07  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+10:05:07  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+10:05:07  win: app=false keyguardWin=true leaving=false
+10:05:06  sysui: "Lock screen 10
+05 Tue, Dec 1 T-Mobile 100%"
+10:05:05  sysui: "Notification shade."
+10:05:00  using: com.elias.lockbar
+10:05:00  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+10:04:56  service connected
+10:04:56  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
