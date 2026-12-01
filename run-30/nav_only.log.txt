@@ -1,0 +1,41 @@
+11:12:41  rect: pill [151,1839][929,1955] of 1080x2400
+11:12:41  nav: row nav-only
+11:12:41  bar shown over lock screen
+11:12:41  place: bottom pill at 76%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1839][929,1955] of 1080x2400
+11:12:41  nav: on (self; title text arrow progress=30/100 eta=yes dist=yes)
+11:12:37  bar hidden (no session)
+11:12:37  nothing worth showing
+11:12:37  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+11:12:28  rect: pill [151,1808][929,1955] of 1080x2400
+11:12:27  nav: row media
+11:12:27  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+11:12:26  nav: off (removed)
+11:12:20  rect: pill [151,1719][929,1955] of 1080x2400
+11:12:19  place: bottom pill at 71%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1719][929,1955] of 1080x2400
+11:12:19  nav: row two-row
+11:12:19  nav: on (self; title text arrow progress=30/100 eta=yes dist=yes)
+11:12:09  ids+: notification_stack_scroller,lockscreen_clock_view,expandableNotificationRow
+11:11:58  rect: pill [151,1808][929,1955] of 1080x2400
+11:11:58  service connected
+11:11:58  bar shown over lock screen
+11:11:58  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+11:11:58  shade: off nodes=13
+11:11:58  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+11:11:58  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+11:11:58  win: app=false keyguardWin=true leaving=false
+11:11:58  using: com.elias.lockbar
+11:11:58  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+11:11:57  bar hidden
+11:11:28  rect: pill [151,1808][929,1955] of 1080x2400
+11:11:28  bar shown over lock screen
+11:11:26  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+11:11:26  shade: off nodes=13
+11:11:26  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+11:11:26  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+11:11:26  win: app=false keyguardWin=true leaving=false
+11:11:25  sysui: "Lock screen"
+11:11:19  using: com.elias.lockbar
+11:11:19  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+11:11:15  service connected
+11:11:15  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
