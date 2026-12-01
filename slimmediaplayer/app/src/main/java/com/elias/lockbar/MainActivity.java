@@ -262,7 +262,7 @@ public class MainActivity extends Activity {
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             pill.addView(icon, new FrameLayout.LayoutParams(ui.dp(24), ui.dp(24), Gravity.CENTER));
             item.addView(pill, new LinearLayout.LayoutParams(ui.dp(64), ui.dp(32)));
-            TextView label = ui.label(TAB_TITLES[i], ui.dim, 12);
+            TextView label = ui.label(TAB_TITLES[i], ui.dim, 13);
             label.setLineSpacing(0, 1f);
             label.setSingleLine(true);
             label.setGravity(Gravity.CENTER);
