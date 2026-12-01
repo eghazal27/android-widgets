@@ -1,0 +1,101 @@
+15:37:30  scan: no SystemUI tree (turn the accessibility service off and on?)
+15:37:30  win: app=true keyguardWin=false leaving=true (app window covers 100% of screen)
+15:37:30  sysui: lock screen
+15:37:27  bar hidden (dream)
+15:37:17  bar back
+15:37:17  cover: widgets page / dream overlay / volume panel off
+15:37:15  bar hidden (volume)
+15:37:15  cover: volume panel on (id volume_dialog)
+15:37:14  sysui: other
+15:37:03  bar back
+15:37:03  shade: off nodes=15
+15:37:03  bar hidden (shade)
+15:37:03  shade: on (id=quick_settings_panel 0-50% tiles=4) nodes=38
+15:37:02  bar back
+15:37:02  shade: off nodes=15
+15:37:01  bar hidden (shade)
+15:37:01  shade: on (id=quick_settings_panel 0-23% tiles=0) nodes=16
+15:36:51  bar back
+15:36:51  shade: off nodes=15
+15:36:51  bar hidden (shade)
+15:36:51  toggles ignored: low/keyguard 1 at 35%
+15:36:51  shade: on (id=quick_settings_panel 0-35% tiles=3) nodes=39
+15:36:51  ids+: quick_settings_panel,slider,qs_pager,qs_footer,multi_user_switch,settings_button_container,pm_lite,edit
+15:36:39  rect: pill [151,1808][929,1955] of 1080x2400
+15:36:38  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:36:38  nav: row media
+15:36:38  nav: off (removed)
+15:36:32  rect: exit [782,1719][908,1808]
+15:36:32  rect: pill [151,1719][929,1955] of 1080x2400
+15:36:32  place: bottom pill at 71%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1719][929,1955] of 1080x2400
+15:36:32  nav: row two-row
+15:36:32  nav: on (self plain; title text arrow dist=yes eta=yes instr=yes etafrom=dur dur=yes rem=yes actions=2 exit=title)
+15:36:25  rect: pill [151,1808][929,1955] of 1080x2400
+15:36:25  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:36:25  nav: row media
+15:36:25  nav: off (removed)
+15:36:25  test nav: exit received
+15:36:24  nav: exit -> sent
+15:36:24  nav: exit armed
+15:36:17  nav: exit disarmed (timeout)
+15:36:14  nav: exit armed
+15:36:08  rect: exit [782,1719][908,1808]
+15:36:08  rect: pill [151,1719][929,1955] of 1080x2400
+15:36:07  place: bottom pill at 71%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1719][929,1955] of 1080x2400
+15:36:07  nav: row two-row
+15:36:07  nav: on (self live; title text arrow progress=30/100 segments=3 dist=yes eta=yes instr=yes etafrom=clock dur=no rem=no actions=2 exit=title)
+15:36:04  rect: pill [151,1808][929,1955] of 1080x2400
+15:36:03  bar shown over lock screen
+15:36:03  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:36:03  using: com.elias.lockbar
+15:36:03  sessions: com.google.android.googlequicksearchbox NONE LOCAL; com.elias.lockbar PLAYING LOCAL; 
+15:36:02  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:36:02  nav: row media
+15:36:02  bar hidden (no session)
+15:36:02  nav: off (removed)
+15:36:00  win: app=false keyguardWin=true leaving=false
+15:35:58  bar back
+15:35:58  win: app=false keyguardWin=false leaving=false
+15:35:58  bar hidden (keyguard covered)
+15:35:58  ids+: status_bar,clock
+15:35:58  win: app=true keyguardWin=false leaving=true (app window covers 100% of screen)
+15:35:58  sysui: lock screen
+15:35:56  nav: tap -> unlock
+15:35:56  update check failed: java.lang.Exception: HTTP 403
+15:35:55  nav: tap -> sent
+15:35:50  rect: exit [782,1839][908,1955]
+15:35:50  rect: pill [151,1839][929,1955] of 1080x2400
+15:35:50  nav: row nav-only
+15:35:50  bar shown over lock screen
+15:35:49  place: bottom pill at 76%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1839][929,1955] of 1080x2400
+15:35:49  nav: on (self live; title text arrow progress=30/100 segments=3 dist=yes eta=yes instr=yes etafrom=clock dur=no rem=no actions=2 exit=title)
+15:35:46  bar hidden (no session)
+15:35:46  nothing worth showing
+15:35:46  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+15:35:36  rect: pill [151,1808][929,1955] of 1080x2400
+15:35:36  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:35:36  nav: row media
+15:35:36  nav: off (removed)
+15:35:27  rect: exit [782,1719][908,1808]
+15:35:27  rect: pill [151,1719][929,1955] of 1080x2400
+15:35:27  place: bottom pill at 71%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1719][929,1955] of 1080x2400
+15:35:27  nav: row two-row
+15:35:27  nav: on (self live; title text arrow progress=30/100 segments=3 dist=yes eta=yes instr=yes etafrom=clock dur=no rem=no actions=2 exit=title)
+15:35:19  ids+: notification_stack_scroller,lockscreen_clock_view,expandableNotificationRow
+15:35:08  rect: pill [151,1808][929,1955] of 1080x2400
+15:35:07  service connected
+15:35:07  bar shown over lock screen
+15:35:07  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:35:07  shade: off nodes=13
+15:35:07  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+15:35:07  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+15:35:07  win: app=false keyguardWin=true leaving=false
+15:35:07  using: com.elias.lockbar
+15:35:07  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:35:06  bar hidden
+15:34:39  rect: pill [151,1808][929,1955] of 1080x2400
+15:34:38  ids+: device_entry_icon_fg
+15:34:38  bar shown over lock screen
+15:34:37  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:34:37  shade: off nodes=12
+    
