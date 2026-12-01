@@ -77,7 +77,7 @@ public class MediaListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || !allowed(sbn.getPackageName())) return;
-        final NavState s = NavState.from(sbn);
+        final NavState s = NavState.from(this, sbn);
         final String key = sbn.getKey();
         MAIN.post(() -> {
             if (s != null) navs.put(key, s); else navs.remove(key);
@@ -112,7 +112,7 @@ public class MediaListener extends NotificationListenerService {
         if (all != null) {
             for (StatusBarNotification sbn : all) {
                 if (sbn == null || !allowed(sbn.getPackageName())) continue;
-                NavState s = NavState.from(sbn);
+                NavState s = NavState.from(this, sbn);
                 if (s != null) navs.put(sbn.getKey(), s);
             }
         }

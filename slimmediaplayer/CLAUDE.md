@@ -200,7 +200,14 @@ limited to `instance`, creating/destroying `dts`, forwarding events, and preserv
   `nav: row two-row|nav-only|media`, `nav: tap -> sent|unlock|failed`, `nav: unlock -> opened|failed`.
 - Manual step for the owner (in MainActivity): hide Maps' card via the Navigation category's lock-screen
   setting, else turn off Maps' "Live info" + Compact view. Never turn Maps notifications off entirely.
-- Smoke: `TestPlayerActivity --es nav on|off`, `--es state stop`; gates in the "navigation row" section.
+- Smoke: `TestPlayerActivity --es nav on|off|plain`, `--es state stop`; gates in the "navigation row" section.
+- Two Maps formats (branch fix/nav-plain-format): Live Update (promoted / ProgressStyle, title "500 m · Turn left
+  onto X", text "Arrive 7:36") and **plain** (Maps' "Live updates" off: not promoted, no segments, title
+  "0 m · 1 hr 2 min · 32 km", text "toward X"). `NavState.parse()` splits title / subText / text / bigText on
+  "·•‧∙⋅" and classifies each part (distance, duration incl. h/min/heure/ساعة/دقيقة with Arabic digits, clock time,
+  other). First title distance = next turn, later one = remaining; instruction = title's other parts, else the
+  text's; ETA = clock time found, else post time + duration (system 12/24 h format). Log:
+  `nav: on (self plain; ... dist=yes eta=yes instr=yes etafrom=clock|dur|none dur=yes rem=yes ...)`.
 - Exit button (branch feat/nav-exit): `NavState` keeps the notification's actions and picks `exitIntent`
   (no remote inputs; title matches exit/stop/end/quit/quitter/terminer/salir/beenden/إنهاء/... case-insensitively,
   else `SEMANTIC_ACTION_DELETE`, else the only action if there is exactly one). `NavRow` shows a "×" chip at the end

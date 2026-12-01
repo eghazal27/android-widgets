@@ -13,7 +13,7 @@ OUT=smoke-out
 mkdir -p "$OUT"
 FAIL=0
 # Privacy canaries: notification text that must never reach the event log or logcat.
-CANARY='SmokeStreet|SmokeVoice|Exit navigation|SmokeNotif|SmokePane|Turn left|Arrive 7|must stay at the bottom'
+CANARY='SmokeStreet|Smoke Street|SmokeVoice|Exit navigation|SmokeNotif|SmokePane|Turn left|Arrive 7|must stay at the bottom'
 note() { echo "$*" | tee -a "$OUT/summary.txt"; }
 
 adb wait-for-device
@@ -373,6 +373,29 @@ else
   EXIT_FAIL="$EXIT_FAIL; no 'rect: exit' line (x not shown)"
 fi
 [ -n "$EXIT_FAIL" ] && NAV_FAIL="$NAV_FAIL; exit button:${EXIT_FAIL#;}"
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav off >/dev/null; sleep 1
+# Plain format (Maps with "Live updates" off): not promoted, no ProgressStyle, title "0 m · 1 hr 2 min · 32 km",
+# text "toward Smoke Street". The row must still show distance + instruction + an ETA (post time + 62 min).
+note "  -- plain Maps format (Live updates off)"
+adb shell input keyevent KEYCODE_WAKEUP
+pl_mark=$(eventlog | head -1)
+r5=$(rect_now)
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav plain >/dev/null
+wait_rect_change "$r5" >/dev/null
+sleep 1
+pl=$(since "$pl_mark" | grep -m1 -oE 'nav: on .*' || true)
+note "  ${pl:-nav: on (no line)}"
+shot nav_plain 0 >/dev/null
+case "$pl" in
+  *" plain;"*) ;;
+  "") NAV_FAIL="$NAV_FAIL; plain format: no 'nav: on' line";;
+  *) NAV_FAIL="$NAV_FAIL; plain format not recognised as plain";;
+esac
+for f in "dist=yes" "eta=yes" "instr=yes" "etafrom=dur" "dur=yes" "rem=yes"; do
+  case "$pl" in *"$f"*) ;; *) [ -n "$pl" ] && NAV_FAIL="$NAV_FAIL; plain format: want $f";; esac
+done
+case "$pl" in *segments=*) NAV_FAIL="$NAV_FAIL; plain format reported traffic segments";; esac
+case "$(since "$pl_mark" | grep -m1 -oE 'nav: row [a-z-]+')" in "nav: row two-row") ;; *) NAV_FAIL="$NAV_FAIL; plain format: no 'nav: row two-row'";; esac
 adb shell am start -n "$PKG/.TestPlayerActivity" --es nav off >/dev/null; sleep 1
 kill $KEEPAWAKE 2>/dev/null; wait $KEEPAWAKE 2>/dev/null
 

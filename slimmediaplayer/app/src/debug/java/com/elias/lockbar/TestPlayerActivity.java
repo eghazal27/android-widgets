@@ -30,7 +30,7 @@ public class TestPlayerActivity extends Activity {
             // "lookalike": same nav-shaped notification, but our package is taken off the allow-list.
             getSharedPreferences(LockBarService.PREFS, MODE_PRIVATE).edit()
                     .putBoolean("nav_self", !"lookalike".equals(navArg)).commit();
-            nav(!"off".equals(navArg));
+            nav(!"off".equals(navArg), "plain".equals(navArg));
             finish();
             return;
         }
@@ -97,16 +97,19 @@ public class TestPlayerActivity extends Activity {
 
     static final int NAV_ID = 4712;
 
-    /** `--es nav on|off`: posts / cancels a Maps-like ongoing navigation notification. */
-    private void nav(boolean on) {
+    /**
+     * `--es nav on|off|plain`: posts / cancels a Maps-like ongoing navigation notification. "plain" mimics Maps
+     * with "Live updates" off: not promoted, no ProgressStyle, title "0 m · 1 hr 2 min · 32 km", text "toward ...".
+     */
+    private void nav(boolean on, boolean plain) {
         android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
         if (!on) { nm.cancel(NAV_ID); return; }
         nm.createNotificationChannel(new android.app.NotificationChannel(
                 "smoke_nav", "Smoke navigation", android.app.NotificationManager.IMPORTANCE_LOW));
         android.app.Notification.Builder nb = new android.app.Notification.Builder(this, "smoke_nav")
                 .setSmallIcon(android.R.drawable.ic_dialog_map)
-                .setContentTitle("6.5 km \u00B7 Turn left to stay on SmokeStreet")
-                .setContentText("Arrive 7:36 AM")
+                .setContentTitle(plain ? "0 m \u00B7 1 hr 2 min \u00B7 32 km" : "6.5 km \u00B7 Turn left to stay on SmokeStreet")
+                .setContentText(plain ? "toward Smoke Street" : "Arrive 7:36 AM")
                 .setLargeIcon(arrow())
                 .setCategory(android.app.Notification.CATEGORY_NAVIGATION)
                 .setOngoing(true)
@@ -120,7 +123,7 @@ public class TestPlayerActivity extends Activity {
                 NavExitTestReceiver.pending(this, "mute")).build());
         nb.addAction(new android.app.Notification.Action.Builder(null, "Exit navigation",
                 NavExitTestReceiver.pending(this, "exit")).build());
-        trafficProgress(nb);
+        if (!plain) trafficProgress(nb);
         nm.notify(NAV_ID, nb.build());
     }
 
