@@ -224,6 +224,46 @@ note "  pill height ${h0}px -> ${h1}px (+${grow} dp)"
 case "$(eventlog | grep -m1 -oE 'nav: row [a-z-]+')" in "nav: row two-row") ;; *) NAV_FAIL="$NAV_FAIL; media row not present with nav (no 'nav: row two-row')";; esac
 if [ "$grow" -lt 30 ] || [ "$grow" -gt 40 ]; then NAV_FAIL="$NAV_FAIL; pill height grew by $grow dp (want 30..40)"; fi
 case "$n1" in "bar shown"*|"bar back"*) ;; *) NAV_FAIL="$NAV_FAIL; bar not visible with nav ($n1)";; esac
+# Traffic segments: blue / orange / red must appear in the nav row's bottom strip (nav_on.png).
+if [ -n "$r1" ]; then
+  traffic=$(python3 - "$OUT/nav_on.png" $r1 "$DPX" <<'PY'
+import sys, zlib, struct
+path, l, t, r, b, dpx = sys.argv[1], *map(int, sys.argv[2:6]), float(sys.argv[6])
+def png(p):
+    d = open(p, "rb").read(); pos = 8; ihdr = None; idat = b""
+    while pos < len(d):
+        n, = struct.unpack(">I", d[pos:pos+4]); typ = d[pos+4:pos+8]; body = d[pos+8:pos+8+n]; pos += 12 + n
+        if typ == b"IHDR": ihdr = struct.unpack(">IIBBBBB", body)
+        elif typ == b"IDAT": idat += body
+    w, h, bd, ct = ihdr[:4]; bpp = {2: 3, 6: 4}[ct]; raw = zlib.decompress(idat); stride = w * bpp
+    rows = []; prev = bytearray(stride); i = 0
+    for y in range(h):
+        f = raw[i]; line = bytearray(raw[i+1:i+1+stride]); i += 1 + stride
+        for x in range(stride):
+            a = line[x-bpp] if x >= bpp else 0; c = prev[x-bpp] if x >= bpp else 0; up = prev[x]
+            if f == 1: line[x] = (line[x] + a) & 255
+            elif f == 2: line[x] = (line[x] + up) & 255
+            elif f == 3: line[x] = (line[x] + (a + up) // 2) & 255
+            elif f == 4:
+                pa, pb, pc = abs(up - c), abs(a - c), abs(a + up - 2*c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else up if pb <= pc else c)) & 255
+        rows.append(line); prev = line
+    return w, bpp, rows
+w, bpp, rows = png(path)
+navb = t + int(34 * dpx)            # nav row bottom (two-row pill)
+found = {"blue": 0, "orange": 0, "red": 0}
+for y in range(navb - int(10 * dpx), navb + 1):
+    for x in range(l, r):
+        R, G, B = rows[y][x*bpp:x*bpp+3]
+        if B > 170 and R < 90 and 80 < G < 160: found["blue"] += 1
+        elif R > 200 and 120 < G < 190 and B < 60: found["orange"] += 1
+        elif R > 180 and G < 80 and B < 80: found["red"] += 1
+print(("ok" if all(v >= 5 for v in found.values()) else "FAIL") + " " + " ".join("%s=%d" % kv for kv in found.items()))
+PY
+)
+  note "  traffic colours in the nav row strip: $traffic"
+  case "$traffic" in ok*) ;; *) NAV_FAIL="$NAV_FAIL; traffic segments not drawn ($traffic)";; esac
+fi
 band3=$(band_check "$rectl" "$place" "")
 note "  bottom band with the nav row: $band3"
 case "$band3" in ok*) ;; *) NAV_FAIL="$NAV_FAIL; two-row pill: ${band3#FAIL }";; esac

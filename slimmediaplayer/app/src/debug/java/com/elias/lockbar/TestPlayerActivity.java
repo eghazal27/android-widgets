@@ -95,7 +95,7 @@ public class TestPlayerActivity extends Activity {
         if (!on) { nm.cancel(NAV_ID); return; }
         nm.createNotificationChannel(new android.app.NotificationChannel(
                 "smoke_nav", "Smoke navigation", android.app.NotificationManager.IMPORTANCE_LOW));
-        android.app.Notification n = new android.app.Notification.Builder(this, "smoke_nav")
+        android.app.Notification.Builder nb = new android.app.Notification.Builder(this, "smoke_nav")
                 .setSmallIcon(android.R.drawable.ic_dialog_map)
                 .setContentTitle("6.5 km \u00B7 Turn left to stay on SmokeStreet")
                 .setContentText("Arrive 7:36 AM")
@@ -103,12 +103,31 @@ public class TestPlayerActivity extends Activity {
                 .setCategory(android.app.Notification.CATEGORY_NAVIGATION)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setProgress(100, 30, false)
                 .setContentIntent(android.app.PendingIntent.getActivity(this, 0,
                         new android.content.Intent(this, MainActivity.class),
-                        android.app.PendingIntent.FLAG_IMMUTABLE))
-                .build();
-        nm.notify(NAV_ID, n);
+                        android.app.PendingIntent.FLAG_IMMUTABLE));
+        trafficProgress(nb);
+        nm.notify(NAV_ID, nb.build());
+    }
+
+    /** Maps-like traffic bar: blue 40 / orange 25 / red 35, position 30 (ProgressStyle on API 36+). */
+    private static final int[][] SEGS = { { 40, 0xFF1A73E8 }, { 25, 0xFFF29900 }, { 35, 0xFFD93025 } };
+
+    private static void trafficProgress(android.app.Notification.Builder nb) {
+        if (android.os.Build.VERSION.SDK_INT >= 36) {
+            android.app.Notification.ProgressStyle ps = new android.app.Notification.ProgressStyle();
+            for (int[] sg : SEGS) ps.addProgressSegment(new android.app.Notification.ProgressStyle.Segment(sg[0]).setColor(sg[1]));
+            ps.setProgress(30);
+            nb.setStyle(ps);
+            return;
+        }
+        // Older emulator images: the same extras ProgressStyle writes ("length" / "colorInt" bundles).
+        java.util.ArrayList<Bundle> list = new java.util.ArrayList<>();
+        for (int[] sg : SEGS) { Bundle b = new Bundle(); b.putInt("length", sg[0]); b.putInt("colorInt", sg[1]); list.add(b); }
+        Bundle x = new Bundle();
+        x.putParcelableArrayList("android.progressSegments", list);
+        x.putInt("android.progress", 30);
+        nb.addExtras(x);
     }
 
     private static Bitmap arrow() {
