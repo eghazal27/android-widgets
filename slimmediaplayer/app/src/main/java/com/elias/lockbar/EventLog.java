@@ -9,8 +9,9 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Tiny on-device log so the spike can be tested without adb: the service
- * writes here, MainActivity shows it. Keeps the last ~100 lines.
+ * Tiny on-device log so the app can be tested without adb: the service
+ * writes here, DiagnosticsActivity shows it. Keeps the last ~100 lines.
+ * Never put notification / screen text in here: ids, package names, classes and numbers only.
  */
 final class EventLog {
     static final String KEY = "event_log";
@@ -33,9 +34,23 @@ final class EventLog {
     }
 
     static String read(Context ctx) {
-        return ctx.getSharedPreferences(LockBarService.PREFS, Context.MODE_PRIVATE)
-                .getString(KEY, "(no events yet)");
+        SharedPreferences p = ctx.getSharedPreferences(LockBarService.PREFS, Context.MODE_PRIVATE);
+        String all = p.getString(KEY, null);
+        if (all == null) return "(no events yet)";
+        if (all.contains(OLD_SYSUI)) {
+            // Builds before the smp-ui change logged SystemUI pane titles (often notification
+            // text) as sysui: "<title>". Drop those lines once and store the cleaned log.
+            StringBuilder sb = new StringBuilder();
+            for (String line : all.split("\n")) {
+                if (!line.contains(OLD_SYSUI)) sb.append(line).append('\n');
+            }
+            all = sb.toString();
+            p.edit().putString(KEY, all).apply();
+        }
+        return all;
     }
+
+    private static final String OLD_SYSUI = "sysui: \"";
 
     static void clear(Context ctx) {
         ctx.getSharedPreferences(LockBarService.PREFS, Context.MODE_PRIVATE)

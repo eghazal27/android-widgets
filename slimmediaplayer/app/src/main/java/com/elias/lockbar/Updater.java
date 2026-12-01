@@ -27,8 +27,11 @@ final class Updater {
     private static final String RELEASE_API =
             "https://api.github.com/repos/eghazal27/android-widgets/releases/tags/lockbar-latest";
 
+    /** What the app screen shows; raw error text goes to the EventLog only. */
+    enum State { CHECKING, UP_TO_DATE, CHECK_FAILED, DOWNLOADING, CONFIRM, INSTALL_FAILED }
+
     interface Listener {
-        void onStatus(String message);
+        void onState(State state);
         /** latest > installed: url of the APK to install. */
         void onAvailable(long latestCode, String apkUrl);
     }
@@ -38,7 +41,7 @@ final class Updater {
     private Updater() { }
 
     static void check(Context ctx, long installedCode, Listener l) {
-        l.onStatus("Checking…");
+        l.onState(State.CHECKING);
         new Thread(() -> {
             try {
                 String json = new String(get(RELEASE_API, "application/vnd.github+json"),
@@ -47,28 +50,30 @@ final class Updater {
                 Matcher url = Pattern.compile(
                         "\"browser_download_url\"\\s*:\\s*\"([^\"]+lockbar\\.apk)\"").matcher(json);
                 if (!code.find() || !url.find()) {
-                    post(() -> l.onStatus("Couldn't read the latest release."));
+                    EventLog.add(ctx.getApplicationContext(), "update check: no versionCode / apk in the release");
+                    post(() -> l.onState(State.CHECK_FAILED));
                     return;
                 }
                 long latest = Long.parseLong(code.group(1));
                 String apk = url.group(1);
                 post(() -> {
                     if (latest > installedCode) l.onAvailable(latest, apk);
-                    else l.onStatus("You're up to date (build " + installedCode + ").");
+                    else l.onState(State.UP_TO_DATE);
                 });
             } catch (Exception e) {
-                post(() -> l.onStatus("Check failed: " + e.getMessage()));
+                EventLog.add(ctx.getApplicationContext(), "update check failed: " + e);
+                post(() -> l.onState(State.CHECK_FAILED));
             }
         }, "lockbar-update-check").start();
     }
 
     static void install(Context ctx, String apkUrl, Listener l) {
         Context app = ctx.getApplicationContext();
-        l.onStatus("Downloading…");
+        l.onState(State.DOWNLOADING);
         new Thread(() -> {
             try {
                 byte[] apk = get(apkUrl, "application/octet-stream");
-                post(() -> l.onStatus("Installing… confirm on the system dialog."));
+                post(() -> l.onState(State.CONFIRM));
 
                 PackageInstaller pi = app.getPackageManager().getPackageInstaller();
                 PackageInstaller.SessionParams params =
@@ -88,7 +93,7 @@ final class Updater {
                 EventLog.add(app, "update downloaded (" + apk.length / 1024 + " KB), installing");
             } catch (Exception e) {
                 EventLog.add(app, "ERROR update failed: " + e);
-                post(() -> l.onStatus("Update failed: " + e.getMessage()));
+                post(() -> l.onState(State.INSTALL_FAILED));
             }
         }, "lockbar-update-install").start();
     }

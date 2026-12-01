@@ -84,6 +84,8 @@ public class LockBarService extends AccessibilityService {
 
     static final String TAG = "LockBar";
     static final String PREFS = "lockbar";
+    /** Master switch "Lock-screen player" in the app (default on). Off = nothing to show. */
+    static final String PREF_BAR_ENABLED = "bar_enabled";
     /** Connected instance, for the double-tap-to-sleep triggers (Sleep.now). */
     static volatile LockBarService instance;
     private DtsDetector dts;
@@ -152,7 +154,11 @@ public class LockBarService extends AccessibilityService {
     private boolean connected;
     /** Pane-title guess (old detector); only trusted while SystemUI's layout can't be read. */
     private boolean shadePane;
+    /** Last logged SystemUI pane category (shade / lock screen / other); never the pane's text. */
     private String lastSysui = "";
+    private final SharedPreferences.OnSharedPreferenceChangeListener barPrefListener = (p, key) -> {
+        if (PREF_BAR_ENABLED.equals(key)) main.post(this::refresh);
+    };
 
     // ---- SystemUI layout awareness (see scanSysui). Only ids, classes and bounds are read, never text.
     private static final String SYSUI = "com.android.systemui";
@@ -516,6 +522,7 @@ public class LockBarService extends AccessibilityService {
         nm = getSystemService(NotificationManager.class);
         listener = new ComponentName(this, MediaListener.class);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        prefs.registerOnSharedPreferenceChangeListener(barPrefListener);
         connected = true;
         // Build 112 posted a "spacer" notification through startForeground(); that approach is
         // gone. Whatever an older build / instance left behind is removed here.
@@ -597,8 +604,9 @@ public class LockBarService extends AccessibilityService {
 
     /**
      * SystemUI announces pane titles when the shade or quick settings open/close
-     * (e.g. "Notification shade.", "Quick settings.", "Lock screen."). Exact wording
-     * varies by build, so every distinct SystemUI title is logged to tune this.
+     * (e.g. "Notification shade.", "Quick settings.", "Lock screen."). The title is only
+     * classified in memory; the log gets the category (shade / lock screen / other), once per
+     * change. The text itself can be notification or screen content and is never logged.
      */
     private void trackShade(AccessibilityEvent e) {
         if (e == null || e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
@@ -607,21 +615,20 @@ public class LockBarService extends AccessibilityService {
         StringBuilder sb = new StringBuilder();
         for (CharSequence t : e.getText()) if (t != null) sb.append(t).append(' ');
         if (e.getContentDescription() != null) sb.append(e.getContentDescription());
-        String text = sb.toString().trim();
-        // Log only the pane title (first text item, truncated): the rest can be notification content.
-        String pane = "";
-        for (CharSequence t : e.getText()) { if (t != null) { pane = t.toString().trim(); break; } }
-        if (pane.isEmpty() && e.getContentDescription() != null) pane = e.getContentDescription().toString().trim();
-        if (pane.length() > 24) pane = pane.substring(0, 24) + "...";
-        if (!pane.equals(lastSysui)) {
-            lastSysui = pane;
-            EventLog.add(this, "sysui: \"" + pane + "\"");
-        }
-        String low = text.toLowerCase(java.util.Locale.ROOT);
+        String low = sb.toString().trim().toLowerCase(java.util.Locale.ROOT);
+        String kind;
         if (low.contains("shade") || low.contains("quick settings") || low.contains("notification")) {
             shadePane = true;
+            kind = "shade";
         } else if (low.contains("lock screen") || low.contains("lockscreen") || low.contains("keyguard")) {
             shadePane = false;
+            kind = "lock screen";
+        } else {
+            kind = "other";
+        }
+        if (!kind.equals(lastSysui)) {
+            lastSysui = kind;
+            EventLog.add(this, "sysui: " + kind);
         }
     }
 
@@ -645,6 +652,7 @@ public class LockBarService extends AccessibilityService {
         if (dts != null) { dts.destroy(); dts = null; }
         main.removeCallbacksAndMessages(null);
         MediaListener.setSink(null);
+        if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(barPrefListener);
         try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
         try { dm.unregisterDisplayListener(displayListener); } catch (Exception ignored) { }
         try { msm.removeOnActiveSessionsChangedListener(sessionsListener); } catch (Exception ignored) { }
@@ -905,7 +913,8 @@ public class LockBarService extends AccessibilityService {
             dismissedAt = 0;
             EventLog.add(this, "back: unlocked (dismissal ends with the lock screen)");
         }
-        boolean watch = awake && locked && (current != null || nav != null) && dismissedAt == 0;
+        boolean barOn = prefs == null || prefs.getBoolean(PREF_BAR_ENABLED, true);
+        boolean watch = barOn && awake && locked && (current != null || nav != null) && dismissedAt == 0;
         setContentEvents(watch);
         boolean covered = scanValid ? shadeScan : shadePane;
         boolean dream = dreaming || dreamScan;
@@ -924,6 +933,9 @@ public class LockBarService extends AccessibilityService {
             if (!locked || unlocking) {
                 // Unlocked: get out of the way immediately, no animation.
                 removeBar();
+            } else if (!barOn) {
+                // Master switch off: like "nothing to show" (no scan, no nav row).
+                if (!hiding) hideBar("off");
             } else if ((current != null || nav != null) && dismissedAt == 0) {
                 // Screen off / AOD / shade open / keyguard covered / volume panel: keep the
                 // window attached but invisible and untouchable, so coming back is instant.
@@ -1029,8 +1041,8 @@ public class LockBarService extends AccessibilityService {
     }
 
     /**
-     * Reads SystemUI's windows and node tree (ids, class names, bounds, window titles - never
-     * text) to learn: is the shade / quick settings / PIN screen / volume panel up, is the
+     * Reads SystemUI's windows and node tree (ids, class names, bounds; window titles are only
+     * matched in memory and never logged; never node text) to learn: is the shade / quick settings / PIN screen / volume panel up, is the
      * keyguard being covered or leaving, and where the lock icon and the bottom shortcuts are.
      */
     private void runScan(boolean again, boolean fromRefresh) {
@@ -1119,14 +1131,14 @@ public class LockBarService extends AccessibilityService {
                 try { wt = w.getTitle(); } catch (RuntimeException ignored) { }
                 String tl = wt == null ? "" : wt.toString().toLowerCase(java.util.Locale.ROOT);
                 if (tl.contains("volume")) {
-                    if (volWin == null) volWin = "window \"" + wt + "\"";
+                    if (volWin == null) volWin = "window title";
                     continue;
                 }
                 if (sysui && !tl.contains("shade") && !tl.contains("statusbar")
                         && !tl.contains("status bar") && !tl.contains("navigation")) {
                     String vid = findId(root, VOLUME_IDS, 25);
                     if (vid != null) {
-                        if (volWin == null) volWin = "id " + vid + " in window \"" + wt + "\"";
+                        if (volWin == null) volWin = "id " + vid;
                         continue;
                     }
                 }
@@ -2086,11 +2098,11 @@ public class LockBarService extends AccessibilityService {
             b.setContentDescription(ca.getName());
             b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), null, null));
             final String action = ca.getAction();
-            final CharSequence name = ca.getName();
             b.setOnClickListener(v -> {
                 Watch cw = current;
                 if (cw == null) return;
-                EventLog.add(this, "TAP " + name + " while locked=" + (km != null && km.isKeyguardLocked()));
+                // The action's label is app text: log its id only.
+                EventLog.add(this, "TAP custom action " + action + " while locked=" + (km != null && km.isKeyguardLocked()));
                 v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
                 try { cw.c.getTransportControls().sendCustomAction(action, null); }
                 catch (RuntimeException e) { EventLog.add(this, "ERROR action failed: " + e); }
