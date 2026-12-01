@@ -1,0 +1,147 @@
+appops: ACCESS_RESTRICTED_SETTINGS: allow
+a11y attempt 1: com.elias.lockbar/com.elias.lockbar.LockBarService
+12-01 13:05:58.132   561   818 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=57, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10137 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-01 13:05:58.132   561   818 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=57, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10137 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-01 13:05:58.132   561   818 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=57, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10137 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-01 13:05:58.132   561   818 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=57, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10137 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-01 13:05:58.560   561  2068 D ConnectivityService: requestNetwork for uid/pid:1000/561 asUid: 10144 activeRequest: null callbackRequest: 58 [NetworkRequest [ REQUEST id=59, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10144 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false
+12-01 13:05:58.748   561   818 W WifiScoreReport: Cannot start external scoring netId=100 currentNetId=100 currentNetCapabilities=[ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_ROAMING&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=12000Kbps LinkDnBandwidth>=30000Kbps Specifier: <WifiNetworkAgentSpecifier [WifiConfiguration=, SSID="AndroidWifi", BSSID=02:15:b2:00:00:01, band=1, mMatchLocalOnlySpecifiers=false]> TransportInfo: <SSID: "AndroidWifi", BSSID: 02:15:b2:00:00:01, MAC: 02:15:b2:00:00:00, IP: null, Security type: 0, Supplicant state: COMPLETED, Wi-Fi standard: legacy, RSSI: -50, Link speed: 1Mbps, Tx Link speed: 1Mbps, Max Supported Tx Link speed: 54Mbps, Rx Link speed: -1Mbps, Max Supported Rx Link speed: 54Mbps, Frequency: 2437MHz, Net ID: 0, Metered hint: false, score: 0, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: 1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none>"AndroidWifi"openMLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>, Vendor Data: <none>> SignalStrength: -50 AllowedUids: <{10169}> OwnerUid: 10169 AdminUids: [10169] SSID: "AndroidWifi" UnderlyingNetworks: Null] sessionId=1008
+12-01 13:05:59.122   561   818 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=59, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10144 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-01 13:05:59.125   561   818 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=59, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10144 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-01 13:05:59.125   561   818 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=59, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10144 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-01 13:05:59.125   561   818 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=59, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10144 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+== diagnostics
+a11y enabled: com.elias.lockbar/com.elias.lockbar.LockBarService
+     Bound services:{Service[label=SlimMediaPlayer, feedbackType[FEEDBACK_GENERIC], capabilities=1, eventTypes=[TYPE_WINDOW_STATE_CHANGED, TYPE_WINDOWS_CHANGED], notificationTimeout=100, requestA11yBtn=false]}
+     Enabled services:{{com.elias.lockbar/com.elias.lockbar.LockBarService}}
+[com.elias.lockbar][com.google.android.apps.nexuslauncher][com.google.android.inputmethod.latin][com.google.android.googlequicksearchbox][com.google.android.apps.wellbeing][com.google.android.googlequicksearchbox][com.google.android.as][com.google.android.tts]}]
+    state=null
+    SlimMediaPlayerTest com.elias.lockbar/SlimMediaPlayerTest/7 (userId=0)
+      state=PlaybackState {state=PLAYING(3), position=42000, buffered position=0, speed=1.0, updated=42940, actions=822, custom actions=[], active item id=-1, error=null}
+      state=PlaybackState {state=ERROR(7), position=0, buffered position=0, speed=0.0, updated=29033, actions=0, custom actions=[], active item id=-1, error=Bluetooth audio disconnected}
+lockbar.xml
+== lock + wake
+locked_1s      bar shown
+locked_4s      bar shown
+locked_9s      bar shown
+== swipe down on the pill (must NOT hide it)
+swipe_down     bar shown
+ok   still shown after a swipe down on the pill
+== placement (bottom pill)
+place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+rect: pill [151,1966][929,2113] of 1080x2400
+LockBar window: frame=[151,1945][929,2134]
+bottom band: ok pill y=1966-2113 (81%-88% of 2400, measured rect); lock icon not in the uiautomator dump
+after_dump     bar shown
+own notifications: none
+locked_notif   bar shown
+place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+rect: pill [151,1966][929,2113] of 1080x2400
+bottom band with a notification: ok pill y=1966-2113 (81%-88% of 2400, measured rect); lock icon not in the uiautomator dump
+== navigation row (fake Maps notification from the debug build)
+  before nav: bar shown
+nav_on         bar shown
+place: bottom pill at 80%-89% (fallback) px=[151,1922][929,2158] of 1080x2400
+rect: pill [151,1922][929,2158] of 1080x2400
+  nav: on (self; title text arrow progress=30/100 segments=3 eta=yes dist=yes)
+  nav: row two-row
+  pill height 147px -> 236px (+34 dp)
+  traffic colours in the nav row strip: ok blue=1799 orange=1193 red=1700
+  bottom band with the nav row: ok pill y=1922-2158 (80%-89% of 2400, measured rect); lock icon not in the uiautomator dump
+  nav: off (removed)
+  pill height after nav off: 147px (before nav: 147px)
+  look-alike posted (records of ours: 1)
+  after stopping the session: bar hidden (no session)
+nav_only       bar shown
+  nav: row nav-only
+place: bottom pill at 82%-87% (fallback) px=[151,1982][929,2098] of 1080x2400
+rect: pill [151,1982][929,2098] of 1080x2400
+  nav: tap -> unlock
+  restored: bar shown
+== notification shade
+shade_cmd_open bar shown
+  shade: off nodes=12
+shade_cmd_closed bar shown
+shade_open     bar shown
+  shade: off nodes=12
+shade_closed   bar shown
+== quick settings
+qs_open        bar back
+qs_closed      bar back
+== volume panel
+volume_on      bar hidden (volume)
+  volume: (no line)
+  cover: volume panel on (id volume_dialog)
+  Window #5 Window{366b2d u0 VolumeDialogImpl}:
+volume_off     bar back
+== screensaver (dream)
+dream service: com.android.dreams.basic/.Colors
+after start-dreaming: mWakefulness=Dreaming
+dream_on       bar hidden (dream)
+dream_off      bar back
+== pause from the app side
+paused         bar back
+== unlock (PIN)
+unlocked       bar hidden
+== double-tap to sleep (specs/double-tap.md)
+after tap1: Awake
+after tap2: Dozing
+log: 13:08:58  sleep: widget double-tap -> ok
+tile listed: yes
+after click-tile: Dozing
+after 2 taps on the launcher (dts, window=5): Dozing
+== lock-screen player switch (bar_enabled)
+bar_off        bar hidden (off)
+  before: bar shown; off: bar hidden (off); on again: bar shown
+== app screens (last: uiautomator dumps suspend the accessibility service)
+app_tab_now    bar hidden
+app_tab_player bar hidden
+app_tab_navigation bar hidden
+app_tab_sleep  bar hidden
+app_tab_sleep_advanced bar hidden
+app_tab_settings bar hidden
+app_back       bar hidden
+app_tab_settings2 bar hidden
+app_diagnostics bar hidden
+app_now_navigating bar hidden
+app_setup      bar hidden
+app_main_again bar hidden
+app_main_off   bar hidden
+app_player_off bar hidden
+app_tab_player_predark bar hidden
+app_tab_now_dark bar hidden
+app_tab_player_dark bar hidden
+app_tab_navigation_dark bar hidden
+app_tab_sleep_dark bar hidden
+app_tab_settings_dark bar hidden
+app_diagnostics_dark bar hidden
+app_end        bar hidden
+== verdict
+ok   bar still visible after 9 s locked
+ok   pill in the bottom band: pill y=1966-2113 (81%-88% of 2400, measured rect); lock icon not in the uiautomator dump
+ok   pill still in the bottom band with a notification
+ok   nav row: on/off, +34 dp, two-row + nav-only, bottom band, look-alike ignored
+ok   no notification or SystemUI text in the event log / logcat (sysui: lock screen,sysui: other,sysui: shade,)
+ok   app screens: 5 tabs light + dark, back -> Now, diagnostics, setup state (app_*.png)
+ok   lock-screen player switch off -> 'bar hidden (off)' (bar hidden (off), back: bar shown)
+warn placed by fallback percentages (lock icon / shortcut ids not found)
+ok   bar back after the uiautomator dump
+ok   no notification posted by the app
+ok   hidden over the screensaver
+ok   back after the screensaver
+warn not hidden with shade open via cmd statusbar (bar shown)
+ok   back after shade closed (cmd statusbar)
+warn not hidden with shade open (bar shown)
+ok   back after shade closed (gesture)
+ok   hidden with the volume panel
+ok   back after the volume panel
+warn not hidden with QS open (bar back)
+ok   back after quick settings closed
+ok   gone after unlock
+ok   one widget tap keeps the screen on
+ok   widget double-tap locked the screen (Dozing)
+ok   SleepWidget registered with appwidget
+ok   no LockBarDts window with experimental toggles off
+ok   QS tile locked (Dozing)
+warn-only dts saw two outside touches: dts: outside #2 dt=158
+ok   dts locked on two launcher taps (Dozing)

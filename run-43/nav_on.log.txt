@@ -1,0 +1,30 @@
+13:07:04  rect: pill [151,1922][929,2158] of 1080x2400
+13:07:02  place: bottom pill at 80%-89% (fallback) px=[151,1922][929,2158] of 1080x2400
+13:07:02  nav: row two-row
+13:07:02  nav: on (self; title text arrow progress=30/100 segments=3 eta=yes dist=yes)
+13:06:53  ids+: notification_stack_scroller,lockscreen_clock_view,expandableNotificationRow
+13:06:42  rect: pill [151,1966][929,2113] of 1080x2400
+13:06:41  service connected
+13:06:41  bar shown over lock screen
+13:06:41  place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+13:06:41  shade: off nodes=12
+13:06:41  ids+: battery,keyguard_indication_text_bottom
+13:06:41  ids+: legacy_window_root,notification_panel,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area,wifi_signal,mobile_combo
+13:06:41  win: app=false keyguardWin=true leaving=false
+13:06:41  using: com.elias.lockbar
+13:06:41  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+13:06:40  bar hidden
+13:06:14  rect: pill [151,1966][929,2113] of 1080x2400
+13:06:12  ids+: battery,keyguard_indication_text_bottom
+13:06:12  ids+: legacy_window_root,notification_panel,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area,wifi_signal,mobile_combo
+13:06:12  win: app=false keyguardWin=true leaving=false
+13:06:12  sysui: lock screen
+13:06:12  bar shown over lock screen
+13:06:10  place: bottom pill at 81%-88% (fallback) px=[151,1966][929,2113] of 1080x2400
+13:06:10  shade: off nodes=1
+13:06:10  win: app=true keyguardWin=false leaving=false
+13:06:03  using: com.elias.lockbar
+13:06:03  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+13:05:57  service connected
+13:05:57  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
