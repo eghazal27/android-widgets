@@ -1,0 +1,29 @@
+15:55:12  rect: exit [782,1719][908,1808]
+15:55:12  rect: pill [151,1719][929,1955] of 1080x2400
+15:55:11  place: bottom pill at 71%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1719][929,1955] of 1080x2400
+15:55:11  nav: row two-row
+15:55:11  nav: on (self live; title text arrow progress=30/100 segments=3 dist=yes eta=yes instr=yes etafrom=clock dur=no rem=no actions=2 exit=title)
+15:55:01  ids+: notification_stack_scroller,lockscreen_clock_view,expandableNotificationRow
+15:54:51  rect: pill [151,1808][929,1955] of 1080x2400
+15:54:50  service connected
+15:54:50  bar shown over lock screen
+15:54:50  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:54:50  shade: off nodes=13
+15:54:50  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+15:54:50  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+15:54:50  win: app=false keyguardWin=true leaving=false
+15:54:50  using: com.elias.lockbar
+15:54:50  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:54:48  bar hidden
+15:54:19  rect: pill [151,1808][929,1955] of 1080x2400
+15:54:17  bar shown over lock screen
+15:54:17  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:54:17  shade: off nodes=13
+15:54:17  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+15:54:17  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+15:54:16  win: app=false keyguardWin=true leaving=false
+15:54:08  using: com.elias.lockbar
+15:54:08  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:54:04  service connected
+15:54:04  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
