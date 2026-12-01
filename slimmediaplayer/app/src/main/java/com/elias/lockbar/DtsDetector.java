@@ -58,11 +58,13 @@ final class DtsDetector {
     private boolean armed;
     private String mode = "";
 
-    private final Runnable lock = () -> {
+    private final Runnable lock = this::lockNow;
+
+    private void lockNow() {
         if (!armed) return;
         reset();
         Sleep.now(svc, "dts " + mode);
-    };
+    }
     private final Runnable evaluate = this::evaluate;
     private final SharedPreferences.OnSharedPreferenceChangeListener prefListener = (p, k) -> {
         if (Sleep.PREF_DTS_HOME.equals(k) || Sleep.PREF_DTS_LOCK.equals(k)) post();
