@@ -1,0 +1,101 @@
+15:48:07  service connected
+15:48:07  using: com.elias.lockbar
+15:48:07  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:48:04  service connected
+15:48:04  using: com.elias.lockbar
+15:48:04  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:48:00  service connected
+15:48:00  using: com.elias.lockbar
+15:48:00  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:47:57  service connected
+15:47:57  using: com.elias.lockbar
+15:47:57  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:47:53  service connected
+15:47:53  using: com.elias.lockbar
+15:47:53  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:47:50  service connected
+15:47:50  using: com.elias.lockbar
+15:47:50  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:47:46  service connected
+15:47:46  using: com.elias.lockbar
+15:47:46  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:47:43  service connected
+15:47:43  using: com.elias.lockbar
+15:47:43  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:47:38  bar hidden
+15:47:38  shade: off nodes=17
+15:47:36  bar hidden (shade)
+15:47:36  shade: on (bouncer keypad keys=10) nodes=28
+15:47:34  rect: pill [151,1808][929,1955] of 1080x2400
+15:47:33  bar shown over lock screen
+15:47:33  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:47:31  bar hidden (off)
+15:47:31  bar shown over lock screen
+15:47:31  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:47:27  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:47:27  sysui: lock screen
+15:47:27  sysui: shade
+15:47:27  dts: detached
+15:47:26  sleep: dts home -> ok
+15:47:26  dts: outside #2 dt=155
+15:47:25  dts: outside #1 dt=-1
+15:47:24  dts: attached (home)
+15:47:20  bar hidden
+15:47:20  shade: off nodes=17
+15:47:18  bar hidden (shade)
+15:47:18  shade: on (bouncer keypad keys=6) nodes=23
+15:47:18  rect: pill [151,1808][929,1955] of 1080x2400
+15:47:17  bar shown over lock screen
+15:47:17  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:47:16  sysui: lock screen
+15:47:16  sleep: tile -> ok
+15:47:14  sysui: shade
+15:47:10  bar hidden
+15:47:09  bar back
+15:47:09  shade: off nodes=17
+15:47:08  bar hidden (shade)
+15:47:08  shade: on (bouncer keypad keys=10) nodes=27
+15:47:07  rect: pill [151,1808][929,1955] of 1080x2400
+15:47:07  bar shown over lock screen
+15:47:07  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:47:06  sysui: lock screen
+15:47:06  sysui: shade
+15:47:05  sleep: widget double-tap -> ok
+15:47:01  bar hidden
+15:47:01  shade: off nodes=17
+15:46:58  ids+: emergency_call_button
+15:46:58  bar hidden (shade)
+15:46:58  shade: on (bouncer keypad keys=10) nodes=27
+15:46:58  ids+: pinEntry,key1,key2,key3,key4,key5,key6,key7,key8,key9,delete_button,key0,key_enter,digit_text
+15:46:55  sessions: com.elias.lockbar PAUSED LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+15:46:50  bar back
+15:46:50  sysui: lock screen
+15:46:50  win: app=false keyguardWin=true leaving=false
+15:46:49  sysui: shade
+15:46:46  scan: no SystemUI tree (turn the accessibility service off and on?)
+15:46:46  scan: no SystemUI tree (turn the accessibility service off and on?)
+15:46:46  win: app=true keyguardWin=false leaving=true (app window covers 100% of screen)
+15:46:46  sysui: lock screen
+15:46:43  bar hidden (dream)
+15:46:33  bar back
+15:46:33  cover: widgets page / dream overlay / volume panel off
+15:46:30  bar hidden (volume)
+15:46:30  cover: volume panel on (id volume_dialog)
+15:46:30  sysui: other
+15:46:20  bar back
+15:46:20  shade: off nodes=15
+15:46:20  bar hidden (shade)
+15:46:20  shade: on (id=quick_settings_panel 0-29% tiles=0) nodes=16
+15:46:20  ids+: quick_settings_panel
+15:46:02  rect: pill [151,1808][929,1955] of 1080x2400
+15:46:01  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+15:46:01  nav: row media
+15:46:01  nav: off (removed)
+15:45:57  rect: exit [782,1719][908,1808]
+15:45:57  rect: pill [151,1719][929,1955] of 1080x2400
+15:45:55  place: bottom pill at 71%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1719][929,1955] of 1080x2400
+15:45:55  nav: row two-row
+15:45:55  nav: on (self plain; title text arrow dist=yes eta=yes instr=yes etafrom=dur dur=yes rem=yes actions=2 exit=title)
+15:45:50  rect: pill [151,1808][929,1955] of 1080x2400
+15:45:49  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+    
