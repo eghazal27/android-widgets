@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
 
         // ---- Lock-screen player (master switch)
         LinearLayout player = ui.card();
-        player.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
+        player.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(12));
         barRow = ui.switchRow("Lock-screen player", "A slim media bar at the bottom of your lock screen.",
                 prefs, LockBarService.PREF_BAR_ENABLED, true, on -> renderHero());
         barRow.title.setTextColor(ui.primary);
