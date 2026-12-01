@@ -14,12 +14,21 @@
         android:icon="@android:drawable/ic_menu_camera"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+        <!-- Back from a non-Capture tab returns to Capture (OnBackInvokedCallback in MainActivity). -->
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
+            android:theme="@style/Theme.Snap" android:enableOnBackInvokedCallback="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".DiagnosticsActivity"
+            android:exported="false"
+            android:label="Diagnostics"
+            android:parentActivityName=".MainActivity"
+            android:theme="@style/Theme.Snap" />
 
         <activity android:name=".CropActivity" android:exported="false"
             android:excludeFromRecents="true" />

@@ -13,9 +13,18 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Writes a PNG to Pictures/Snapshot/<label>/ through MediaStore (own files: no storage permission). */
+/**
+ * Writes the screenshot to Pictures/Snapshot/<label>/ (or Pictures/Snapshot/ with app folders off)
+ * through MediaStore (own files: no storage permission). PNG by default; JPEG at the chosen quality
+ * when picked in Options.
+ */
 final class Saver {
     static final String PREF_LAST_URI = "last_uri";
+    static final String PREF_FOLDERS = "folders_on";
+    static final String PREF_FORMAT = "format";       // FORMAT_PNG | FORMAT_JPEG
+    static final String PREF_QUALITY = "jpeg_quality"; // 95 | 85 | 70
+    static final int FORMAT_PNG = 0, FORMAT_JPEG = 1;
+    static final String ROOT = "Pictures/Snapshot";
 
     private Saver() { }
 
@@ -35,12 +44,16 @@ final class Saver {
     /** Blocking; call off the main thread. Returns the new Uri or null. */
     static Uri save(Context ctx, Bitmap bmp, String label) {
         long t0 = SystemClock.uptimeMillis();
-        String dir = "Pictures/Snapshot/" + sanitize(label);
-        String name = "Snapshot_" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".png";
+        android.content.SharedPreferences p = ctx.getSharedPreferences(SnapService.PREFS, Context.MODE_PRIVATE);
+        String dir = p.getBoolean(PREF_FOLDERS, true) ? ROOT + "/" + sanitize(label) : ROOT;
+        boolean jpeg = p.getInt(PREF_FORMAT, FORMAT_PNG) == FORMAT_JPEG;
+        int quality = jpeg ? Math.max(50, Math.min(100, p.getInt(PREF_QUALITY, 95))) : 100;
+        String name = "Snapshot_" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date())
+                + (jpeg ? ".jpg" : ".png");
         ContentResolver cr = ctx.getContentResolver();
         ContentValues v = new ContentValues();
         v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
-        v.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+        v.put(MediaStore.Images.Media.MIME_TYPE, jpeg ? "image/jpeg" : "image/png");
         v.put(MediaStore.Images.Media.RELATIVE_PATH, dir);
         v.put(MediaStore.Images.Media.IS_PENDING, 1);
         Uri uri = null;
@@ -48,7 +61,7 @@ final class Saver {
             uri = cr.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
             if (uri == null) throw new Exception("insert returned null");
             try (OutputStream out = cr.openOutputStream(uri)) {
-                if (out == null || !bmp.compress(Bitmap.CompressFormat.PNG, 100, out)) throw new Exception("compress failed");
+                if (out == null || !bmp.compress(jpeg ? Bitmap.CompressFormat.JPEG : Bitmap.CompressFormat.PNG, quality, out)) throw new Exception("compress failed");
             }
             ContentValues done = new ContentValues();
             done.put(MediaStore.Images.Media.IS_PENDING, 0);
@@ -63,6 +76,15 @@ final class Saver {
             if (uri != null) try { cr.delete(uri, null, null); } catch (Exception ignored) { }
             return null;
         }
+    }
+
+    /** The file's MIME type (image/png or image/jpeg); image/png when unknown. */
+    static String mime(Context ctx, Uri uri) {
+        try {
+            String t = ctx.getContentResolver().getType(uri);
+            if (t != null && t.startsWith("image/")) return t;
+        } catch (Exception ignored) { }
+        return "image/png";
     }
 
     static boolean delete(Context ctx, Uri uri) {
