@@ -37,6 +37,8 @@ public class MainActivity extends Activity {
     private Ui.Row barRow;
     /** Setup step whose settings button was tapped (1 / 2); 0 = none. Shows the restricted-settings help. */
     private int askedStep;
+    /** Last hero kind shown (true = setup); a change scrolls back to the top so it is seen. */
+    private Boolean lastSetup;
 
     private TextView updTitle;
     private TextView updSummary;
@@ -188,6 +190,12 @@ public class MainActivity extends Activity {
     private void renderHero() {
         boolean notif = Ui.notifAccess(this);
         boolean acc = Ui.a11yOn(this);
+        boolean setup = !(notif && acc);
+        if (lastSetup != null && lastSetup != setup && hero.getParent() != null
+                && hero.getParent().getParent() instanceof View) {
+            ((View) hero.getParent().getParent()).scrollTo(0, 0);
+        }
+        lastSetup = setup;
         hero.removeAllViews();
         if (notif && acc) {
             askedStep = 0;

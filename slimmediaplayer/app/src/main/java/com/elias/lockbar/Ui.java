@@ -13,9 +13,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -25,7 +23,6 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 
 import java.util.function.Consumer;
@@ -86,9 +83,22 @@ final class Ui {
         col.setPadding(dp(16), 0, dp(16), 0);
         scroll.addView(col, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        applyInsets(scroll);
+        // Status bar scrim: content scrolls under the transparent status bar, so the clock and
+        // icons get a background in the screen colour.
+        View scrim = new View(a);
+        scrim.setBackgroundColor(withAlpha(bg, 0xF0));
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(a);
+        frame.addView(scroll);
+        frame.addView(scrim, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0));
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            view.setPadding(b.left, b.top, b.right, b.bottom + dp(24));
+            ViewGroup.LayoutParams sl = scrim.getLayoutParams();
+            if (sl.height != b.top) { sl.height = b.top; scrim.setLayoutParams(sl); }
+            return insets;
+        });
         a.getWindow().setBackgroundDrawable(new ColorDrawable(bg));
-        a.setContentView(scroll);
+        a.setContentView(frame);
         WindowInsetsController ic = a.getWindow().getInsetsController();
         if (ic != null) {
             int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
@@ -235,7 +245,7 @@ final class Ui {
         LinearLayout view;
         TextView title;
         TextView summary;
-        Switch sw;
+        Toggle sw;
     }
 
     /**
@@ -250,7 +260,7 @@ final class Ui {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(64));
-        row.setPadding(dp(4), dp(8), dp(4), dp(8));
+        row.setPadding(0, dp(8), 0, dp(8));
         LinearLayout texts = new LinearLayout(a);
         texts.setOrientation(LinearLayout.VERTICAL);
         r.title = label(title, text, 16);
@@ -261,9 +271,8 @@ final class Ui {
             texts.addView(r.summary);
         }
         row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Switch sw = new Switch(a);
-        styleSwitch(sw);
-        sw.setChecked(prefs.getBoolean(key, def));
+        Toggle sw = new Toggle();
+        sw.setInitial(prefs.getBoolean(key, def));
         sw.setClickable(false);
         sw.setFocusable(false);
         sw.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -271,7 +280,7 @@ final class Ui {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.leftMargin = dp(16);
         row.addView(sw, slp);
-        sw.setOnCheckedChangeListener((b, on) -> {
+        sw.setOnChange(on -> {
             prefs.edit().putBoolean(key, on).apply();
             row.setStateDescription(on ? "On" : "Off");
             if (onChange != null) onChange.accept(on);
@@ -288,44 +297,75 @@ final class Ui {
         return r;
     }
 
-    /** Material 3 look: 52x32 dp track, thumb 24 dp when on / 16 dp when off. */
-    private void styleSwitch(Switch sw) {
-        int[] on = { android.R.attr.state_checked };
-        int[] off = {};
+    /**
+     * Material 3 style switch, drawn directly (52x32 dp track; thumb 24 dp when on, 16 dp when off;
+     * checked = primary, unchecked = outlined dim). A framework Switch with replaced drawables
+     * measured its track and thumb inconsistently, so this small view does the drawing.
+     */
+    final class Toggle extends View {
+        private boolean checked;
+        private float pos;   // 0 = off, 1 = on (animated)
+        private Consumer<Boolean> listener;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF rect = new android.graphics.RectF();
+        private final int trackOff = night ? a.getColor(android.R.color.system_neutral2_700)
+                : a.getColor(android.R.color.system_neutral2_100);
 
-        StateListDrawable track = new StateListDrawable();
-        GradientDrawable tOn = rounded(primary, dp(16));
-        tOn.setSize(dp(52), dp(32));
-        GradientDrawable tOff = rounded(night ? c(android.R.color.system_neutral2_700, 0)
-                : a.getColor(android.R.color.system_neutral2_100), dp(16));
-        tOff.setStroke(dp(2), outline);
-        tOff.setSize(dp(52), dp(32));
-        track.addState(on, tOn);
-        track.addState(off, tOff);
+        Toggle() {
+            super(a);
+            setMinimumWidth(dp(52));
+            setMinimumHeight(dp(32));
+        }
 
-        StateListDrawable thumb = new StateListDrawable();
-        thumb.addState(on, dot(onPrimary, 24));
-        thumb.addState(off, dot(outline, 16));
+        @Override protected void onMeasure(int w, int h) {
+            setMeasuredDimension(dp(52), dp(32));
+        }
 
-        sw.setTrackDrawable(track);
-        sw.setThumbDrawable(thumb);
-        sw.setTrackTintList(null);
-        sw.setThumbTintList(null);
-        sw.setSwitchMinWidth(dp(52));
-        sw.setShowText(false);
-        sw.setBackground(null);
-        sw.setText(null);
-        sw.setSwitchPadding(0);
+        boolean isChecked() { return checked; }
+
+        void setChecked(boolean on) {
+            if (on == checked) return;
+            checked = on;
+            android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(pos, on ? 1f : 0f);
+            va.setDuration(180);
+            va.addUpdateListener(an -> { pos = (float) an.getAnimatedValue(); invalidate(); });
+            if (isAttachedToWindow()) va.start(); else { pos = on ? 1f : 0f; invalidate(); }
+            if (listener != null) listener.accept(on);
+        }
+
+        void setInitial(boolean on) { checked = on; pos = on ? 1f : 0f; invalidate(); }
+
+        void toggle() { setChecked(!checked); }
+
+        void setOnChange(Consumer<Boolean> l) { listener = l; }
+
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float w = getWidth(), h = getHeight(), r = h / 2f, stroke = dp(2);
+            int track = blend(trackOff, primary, pos);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(track);
+            rect.set(0, 0, w, h);
+            cv.drawRoundRect(rect, r, r, paint);
+            if (pos < 1f) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(stroke);
+                paint.setColor(withAlpha(outline, Math.round(255 * (1f - pos))));
+                rect.set(stroke / 2, stroke / 2, w - stroke / 2, h - stroke / 2);
+                cv.drawRoundRect(rect, r - stroke / 2, r - stroke / 2, paint);
+            }
+            float thumbR = dp(8) + (dp(12) - dp(8)) * pos;
+            float cx = r + (w - 2 * r) * pos;
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(blend(outline, onPrimary, pos));
+            cv.drawCircle(cx, h / 2f, thumbR, paint);
+        }
     }
 
-    /** A dot of the given diameter centred in a 32x32 dp box (so the thumb travel stays 20 dp). */
-    private Drawable dot(int color, int diameterDp) {
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(color);
-        g.setSize(dp(diameterDp), dp(diameterDp));
-        int inset = dp((32 - diameterDp) / 2f);
-        return new InsetDrawable(g, inset);
+    static int blend(int c1, int c2, float t) {
+        int a1 = c1 >>> 24, r1 = (c1 >> 16) & 0xFF, g1 = (c1 >> 8) & 0xFF, b1 = c1 & 0xFF;
+        int a2 = c2 >>> 24, r2 = (c2 >> 16) & 0xFF, g2 = (c2 >> 8) & 0xFF, b2 = c2 & 0xFF;
+        return (Math.round(a1 + (a2 - a1) * t) << 24) | (Math.round(r1 + (r2 - r1) * t) << 16)
+                | (Math.round(g1 + (g2 - g1) * t) << 8) | Math.round(b1 + (b2 - b1) * t);
     }
 
     static void setRowEnabled(Row r, boolean enabled) {
@@ -345,7 +385,7 @@ final class Ui {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(52));
-        row.setPadding(dp(4), dp(4), dp(4), dp(4));
+        row.setPadding(0, dp(4), 0, dp(4));
         TextView t = label(label, text, 16);
         row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView chev = chevron(dim);
