@@ -1,0 +1,14 @@
+10:02:54  rect: pill [151,1808][929,1955] of 1080x2400
+10:02:52  bar shown over lock screen
+10:02:51  place: bottom pill at 75%-81% (by ids: device_entry_icon_view 84-91%, shortcuts not found, above the icon: no room under it) px=[151,1808][929,1955] of 1080x2400
+10:02:51  shade: off nodes=13
+10:02:51  ids+: device_entry_icon_fg,wifi_signal,mobile_combo,battery,keyguard_indication_text_bottom
+10:02:51  ids+: legacy_window_root,notification_panel,device_entry_icon_view,lockscreen_clock_view_large,date,keyguard_carrier_text,system_icons,keyguard_bottom_area
+10:02:51  win: app=false keyguardWin=true leaving=false
+10:02:50  sysui: "Lock screen 10
+02 Tue, Dec 1 T-Mobile 100% Charged"
+10:02:43  using: com.elias.lockbar
+10:02:43  sessions: com.google.android.googlequicksearchbox NONE LOCAL; com.elias.lockbar PLAYING LOCAL; 
+10:02:38  service connected
+10:02:38  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
