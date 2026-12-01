@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Snapshot</string>
+    <string name="tile_label">Snapshot</string>
+    <string name="a11y_description">Takes screenshots from the floating button, the notification, the quick-settings tile or a shake, and sorts them into Pictures/Snapshot/&lt;app&gt;. Reads only which app is in front (its package name), never window text.</string>
+</resources>

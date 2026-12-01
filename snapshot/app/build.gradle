@@ -1,0 +1,34 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.elias.snapshot'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.elias.snapshot'
+        minSdk 33
+        targetSdk 36
+        // CI run number, so you can tell on the phone which build is installed.
+        def build = (System.getenv('BUILD_NUMBER') ?: '0').toInteger()  // set by CI
+        versionCode Math.max(1, build)
+        versionName "0.1.${build}"
+
+    }
+
+    // Fixed debug key (committed on purpose, debug-only) so CI builds install
+    // as updates over each other instead of forcing an uninstall every time.
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+// No dependencies on purpose: plain framework APIs only, so the spike builds fast.
