@@ -1,0 +1,4 @@
+10:32:18  test: sentinel true
+10:32:14  button: rect [964,928][1080,1044]
+10:32:12  service connected
+    
