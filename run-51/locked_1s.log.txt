@@ -1,0 +1,5 @@
+14:58:59  using: com.elias.lockbar
+14:58:59  sessions: com.elias.lockbar PLAYING LOCAL; com.google.android.googlequicksearchbox NONE LOCAL; 
+14:58:54  service connected
+14:58:54  sessions: com.google.android.googlequicksearchbox NONE LOCAL; 
+    
