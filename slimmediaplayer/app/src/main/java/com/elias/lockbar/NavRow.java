@@ -92,7 +92,11 @@ final class NavRow extends FrameLayout {
         exitChip.setMinWidth(dp(26));
         exitChip.setMinHeight(dp(26));
         exitChip.setPadding(dp(6), 0, dp(6), 0);
-        exit.addView(exitChip, new LayoutParams(LayoutParams.WRAP_CONTENT, dp(26), Gravity.CENTER));
+        LayoutParams cLp = new LayoutParams(LayoutParams.WRAP_CONTENT, dp(26), Gravity.CENTER);
+        cLp.leftMargin = dp(4);
+        cLp.rightMargin = dp(4);
+        exit.addView(exitChip, cLp);
+        exit.setMinimumWidth(dp(48));
         exit.setOnClickListener(v -> {
             if (fired || onExit == null) return;
             v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
@@ -106,9 +110,11 @@ final class NavRow extends FrameLayout {
             postDelayed(reenable, 5000);
         });
         setArmed(false);
-        LinearLayout.LayoutParams xLp = new LinearLayout.LayoutParams(dp(48), LinearLayout.LayoutParams.MATCH_PARENT);
+        // Wraps the chip (min 48 dp): "End?" grows the button towards the start, its end edge stays put.
+        LinearLayout.LayoutParams xLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT);
         xLp.setMarginStart(dp(2));
-        xLp.setMarginEnd(-dp(12)); // into the row's end padding: the chip lines up with the pill's edge
+        xLp.setMarginEnd(-dp(10)); // into the row's end padding: the chip lines up with the pill's edge
         row.addView(exit, xLp);
 
         divider = new View(c);

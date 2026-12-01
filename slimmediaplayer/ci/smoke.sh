@@ -340,13 +340,17 @@ if [ -n "$xr" ]; then
   note "  exit button ${bw}x${bh} dp"
   [ "$bw" -lt 40 ] && EXIT_FAIL="$EXIT_FAIL; exit button only ${bw} dp wide"
   shot nav_exit_before 0 >/dev/null
+  # One tap only: arms for 3 s, then must fall back without sending anything.
+  ex_mark1=$(eventlog | head -1)
+  adb shell input tap $ex $ey; sleep 5
+  a0=$(since "$ex_mark1")
+  echo "$a0" | grep -qE 'test nav: exit received|nav: exit ->' && EXIT_FAIL="$EXIT_FAIL; a single tap fired the exit"
+  echo "$a0" | grep -qE 'nav: tap ->' && EXIT_FAIL="$EXIT_FAIL; tap on the x also opened Maps (row click)"
+  echo "$a0" | grep -q 'nav: off' && EXIT_FAIL="$EXIT_FAIL; nav row gone after a single tap"
+  # Two taps (the second well inside the 3 s window; only a bare screencap between them).
   ex_mark2=$(eventlog | head -1)
-  adb shell input tap $ex $ey; sleep 1
-  shot nav_exit_armed 0 >/dev/null
-  a1=$(since "$ex_mark2")
-  echo "$a1" | grep -qE 'test nav: exit received|nav: exit ->' && EXIT_FAIL="$EXIT_FAIL; first tap already fired the exit"
-  echo "$a1" | grep -qE 'nav: tap ->' && EXIT_FAIL="$EXIT_FAIL; tap on the x also opened Maps (row click)"
-  echo "$a1" | grep -q 'nav: off' && EXIT_FAIL="$EXIT_FAIL; nav row gone after the first tap"
+  adb shell input tap $ex $ey; sleep 0.6
+  adb exec-out screencap -p > "$OUT/nav_exit_armed.png"
   adb shell input tap $ex $ey; sleep 3
   shot nav_exit_after 0 >/dev/null
   a2=$(since "$ex_mark2")
