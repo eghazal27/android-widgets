@@ -55,6 +55,7 @@ final class DtsDetector {
     private boolean extraEvents;
     private long firstDown, lastScreenOn;
     private int downs;
+    private long ownTouchAt;
     private boolean armed;
     private String mode = "";
 
@@ -111,6 +112,12 @@ final class DtsDetector {
             veto(AccessibilityEvent.eventTypeToString(t));
         }
         if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || t == AccessibilityEvent.TYPE_WINDOWS_CHANGED) post();
+    }
+
+    /** Hook: a touch on the pill. Vetoes a pending double-tap and ignores the next outside down it causes. */
+    void ownTouch() {
+        ownTouchAt = SystemClock.uptimeMillis();
+        veto("own pill");
     }
 
     private void post() {
@@ -226,6 +233,7 @@ final class DtsDetector {
         EventLog.add(svc, "dts: outside #" + downs + " dt=" + dt);
         if (armed) { veto("third down"); return; }
         long max = maxDtOverride > 0 ? maxDtOverride : DEFAULT_MAX_DT;
+        if (now - ownTouchAt <= max + LOCK_DELAY) { veto("own pill"); firstDown = 0; return; }
         if (firstDown == 0 || dt > max) {
             firstDown = now; downs = 1;
             return;
