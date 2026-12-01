@@ -4,7 +4,8 @@
 # inside the logged button rect while the saved PNG does not; "saved:" logged and the file exists
 # under Pictures/Snapshot/Settings/; PNG size == wm size; PNG not uniformly black; "preview: shown"
 # logged; delete_last removes the file.
-# Warnings only: tile capture, notification with a Capture action, home-screen folder, lock screen.
+# Also gated: notification Capture action (real PendingIntent via the debug hook), home-screen folder,
+# and when provable: shade not in a tile capture, lock-screen capture. Unprovable steps only warn.
 set -u
 APK="${1:-snapshot.apk}"
 PKG=com.elias.snapshot
@@ -123,46 +124,95 @@ fi
 hook --ez sentinel false
 sleep 2
 
+# Only the log lines written since mark() (the log is newest first).
+mark() { MARK=$(eventlog | head -1); }
+since() { eventlog | awk -v f="$MARK" '$0==f{exit} {print}'; }
+newest() { adb shell "ls -t '$DIR/$1/'" 2>/dev/null | tr -d '\r' | grep '\.png$' | head -1; }
+keyguard() { adb shell dumpsys window 2>/dev/null | grep -m1 -oE '(mKeyguardShowing|isKeyguardShowing|KeyguardShowing)=[a-z]+' | tr -d '\r'; }
+# Mean abs pixel difference (0-255) below the status bar, at a common size.
+diffimg() {
+python3 - "$1" "$2" <<'PY'
+import sys
+from PIL import Image, ImageChops, ImageStat
+a = Image.open(sys.argv[1]).convert("L"); b = Image.open(sys.argv[2]).convert("L").resize(a.size)
+box = (0, 160, a.width, a.height - 160)
+print("%.1f" % ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).mean[0])
+PY
+}
+gt() { python3 -c "import sys; print('ok' if float('$1') > float('$2') else 'no')"; }
+lt() { python3 -c "import sys; print('ok' if float('$1') < float('$2') else 'no')"; }
+
 note "== notification"
 adb shell dumpsys notification --noredact > "$OUT/notification.txt" 2>/dev/null
 ours=$(grep -A40 -E "NotificationRecord.*pkg=$PKG" "$OUT/notification.txt" | head -60)
-warn "$(echo "$ours" | grep -q 'Capture' && echo ok)" "ongoing notification with a Capture action"
+gate "$(echo "$ours" | grep -q 'Capture' && echo ok)" "ongoing notification with a Capture action (dumpsys)"
+adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 6   # old preview gone
+mark; nb=$(count Settings)
+hook --es do notification
+sleep 5
+since > "$OUT/notification_action.log.txt"
+note "  $(grep -m1 -E 'test: notification' "$OUT/notification_action.log.txt")"
+gate "$(grep -q 'capture: notification' "$OUT/notification_action.log.txt" && grep -q 'saved: ' "$OUT/notification_action.log.txt" && echo ok)" "Capture action PendingIntent fired -> capture: notification + saved: (new lines only)"
+note "  files in Settings/: $nb -> $(count Settings)"
 
-note "== quick-settings tile"
+note "== quick-settings tile (shade open)"
 adb shell cmd statusbar add-tile "$PKG/.CaptureTile" >/dev/null 2>&1
-sleep 2
-adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 2
-b2=$(count Settings)
+sleep 7   # preview from the previous capture times out
+adb exec-out screencap -p > "$OUT/tile_baseline.png"
+adb shell cmd statusbar expand-settings >/dev/null 2>&1; sleep 2
+adb exec-out screencap -p > "$OUT/tile_shade_open.png"
+shd=$(diffimg "$OUT/tile_baseline.png" "$OUT/tile_shade_open.png")
+note "  shade-open vs baseline diff: $shd"
+mark
 adb shell cmd statusbar click-tile "$PKG/.CaptureTile" >/dev/null 2>&1
 sleep 5
-adb exec-out screencap -p > "$OUT/after_tile.png"
-a2=$(count Settings)
-eventlog > "$OUT/tile.log.txt"
-grep -m1 -E 'capture: tile' "$OUT/tile.log.txt" | tee -a "$OUT/summary.txt"
-warn "$([ "$a2" -gt "$b2" ] && echo ok)" "tile produced a new file ($b2 -> $a2)"
-tf=$(adb shell ls -t "$DIR/Settings/" 2>/dev/null | tr -d '\r' | grep '\.png$' | head -1)
-[ -n "$tf" ] && adb pull "$DIR/Settings/$tf" "$OUT/tile_saved.png" >/dev/null
+since > "$OUT/tile.log.txt"
+grep -m1 -E 'capture: ' "$OUT/tile.log.txt" | tee -a "$OUT/summary.txt"
+if grep -q 'capture: tile' "$OUT/tile.log.txt" && grep -q 'saved: ' "$OUT/tile.log.txt"; then
+  note "ok   tile click -> capture: tile + saved: (new lines only)"
+  tf=$(newest Settings); adb pull "$DIR/Settings/$tf" "$OUT/tile_saved.png" >/dev/null
+  if [ "$(gt "$shd" 20)" = ok ]; then
+    td=$(diffimg "$OUT/tile_baseline.png" "$OUT/tile_saved.png"); note "  tile PNG vs baseline diff: $td"
+    gate "$(lt "$td" 8)" "shade not in the tile capture (shade was open: diff $shd; saved diff $td)"
+  else
+    note "warn shade did not visibly open (diff $shd); 'shade not in it' not proven"
+  fi
+else
+  note "warn tile click produced no capture (cmd statusbar click-tile may not reach the tile on this image)"
+fi
+adb shell cmd statusbar collapse >/dev/null 2>&1
 
 note "== home screen"
-adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell input keyevent KEYCODE_HOME; sleep 7
+mark
 hook --es do capture; sleep 5
-eventlog > "$OUT/home.log.txt"
+since > "$OUT/home.log.txt"
 grep -m1 -E 'capture: ' "$OUT/home.log.txt" | tee -a "$OUT/summary.txt"
-warn "$([ "$(count 'Home screen')" -gt 0 ] && echo ok)" "home-screen capture in 'Home screen/'"
-hf=$(adb shell ls -t "$DIR/Home\ screen/" 2>/dev/null | tr -d '\r' | grep '\.png$' | head -1)
-[ -n "$hf" ] && adb pull "$DIR/Home screen/$hf" "$OUT/home_saved.png" >/dev/null
+gate "$(grep -q 'saved: Pictures/Snapshot/Home screen/' "$OUT/home.log.txt" && [ "$(count 'Home screen')" -gt 0 ] && echo ok)" "home-screen capture saved in 'Home screen/'"
+hf=$(newest 'Home screen'); [ -n "$hf" ] && adb pull "$DIR/Home screen/$hf" "$OUT/home_saved.png" >/dev/null
 
-note "== lock screen (tile)"
+note "== lock screen (delayed test-hook capture)"
+# The hook cannot start over the keyguard, so it is started unlocked with a 9 s delay and the device is locked meanwhile.
 adb shell svc power stayon false
 adb shell locksettings set-pin 1234 >/dev/null
-adb shell input keyevent KEYCODE_SLEEP; sleep 3; adb shell input keyevent KEYCODE_WAKEUP; sleep 2
-note "keyguard: $(adb shell dumpsys window | grep -m1 -oE 'mKeyguardShowing=[a-z]+' | tr -d '\r')"
-adb shell cmd statusbar click-tile "$PKG/.CaptureTile" >/dev/null 2>&1
-sleep 5
+sleep 6
+mark
+hook --es do capture --el delay 9000
+sleep 1
+adb shell input keyevent KEYCODE_SLEEP; sleep 3; adb shell input keyevent KEYCODE_WAKEUP; sleep 1
+kg=$(keyguard); note "  keyguard: ${kg:-unknown}"
+adb shell dumpsys window 2>/dev/null | grep -iE 'keyguard' | head -5 > "$OUT/keyguard.txt"
+sleep 9
 adb exec-out screencap -p > "$OUT/lock.png"
-eventlog > "$OUT/lock.log.txt"
+since > "$OUT/lock.log.txt"
 grep -m1 -E 'capture: ' "$OUT/lock.log.txt" | tee -a "$OUT/summary.txt"
-warn "$([ "$(count 'Lock screen')" -gt 0 ] && echo ok)" "lock-screen capture in 'Lock screen/'"
+if grep -q 'label=Lock screen' "$OUT/lock.log.txt"; then
+  gate "$(grep -q 'saved: Pictures/Snapshot/Lock screen/' "$OUT/lock.log.txt" && echo ok)" "lock-screen capture saved in 'Lock screen/' (app saw keyguard locked)"
+  lf=$(newest 'Lock screen'); [ -n "$lf" ] && adb pull "$DIR/Lock screen/$lf" "$OUT/lock_saved.png" >/dev/null
+else
+  note "warn no lock-screen capture in the new log lines (keyguard ${kg:-unknown}); lock-screen path not proven"
+fi
+adb shell locksettings clear --old 1234 >/dev/null 2>&1
 
 adb shell ls -R "$DIR" > "$OUT/files.txt" 2>&1
 adb logcat -d > "$OUT/logcat.txt"

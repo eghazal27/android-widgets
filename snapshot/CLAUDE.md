@@ -26,4 +26,5 @@ Personal screenshot tool (spec: `specs/snapshot.md`). Package `com.elias.snapsho
 - Debug-only `TestHookActivity`: `--ez sentinel true` paints the button solid #FF00FF; `--es do capture|delete_last`.
 - Gates: crash; sentinel pixels visible live but absent in the saved PNG; `saved:` + file under `Settings/`;
   PNG size == `wm size`; not all black; `preview: shown`; `delete_last` removes the file.
-  Warnings: tile capture, notification Capture action, `Home screen/` folder, lock-screen capture.
+  Also gated: notification action fires a capture, `Home screen/`; tile shade-free + lock screen gated when provable, else warn.
+- TestHookActivity requires `android.permission.DUMP` (adb shell only).

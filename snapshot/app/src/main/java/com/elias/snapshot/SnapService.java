@@ -91,8 +91,19 @@ public class SnapService extends AccessibilityService implements SensorEventList
         if (preview != null) { EventLog.add(this, "preview: timeout"); hidePreview(); }
     };
 
+    /** Watchdog: a lost screenshot callback or a dead save thread must not block captures forever. */
+    private static final long CAPTURE_TIMEOUT_MS = 8000;
+    private final Runnable captureWatchdog = () -> {
+        if (inFlight) fail("TIMEOUT");
+    };
+
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { refreshButton(); }
+        @Override public void onReceive(Context c, Intent i) {
+            // No accelerometer while the screen is off (battery); back on when it turns on.
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) stopShake();
+            else if (prefs.getBoolean(PREF_SHAKE, false)) startShake();
+            refreshButton();
+        }
     };
 
     // ---------------------------------------------------------------- lifecycle
@@ -168,12 +179,40 @@ public class SnapService extends AccessibilityService implements SensorEventList
         if (inFlight) return;
         inFlight = true;
         retried = false;
+        main.postDelayed(captureWatchdog, CAPTURE_TIMEOUT_MS);
         if ("tile".equals(trigger) || "notification".equals(trigger)) {
             performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
-            main.postDelayed(() -> captureStep(trigger), 450);
+            main.postDelayed(() -> waitShadeGone(trigger, SystemClock.uptimeMillis() + 2000), 450);
         } else {
             captureStep(trigger);
         }
+    }
+
+    /** The shade (incl. expanded QS) can still be up after 450 ms: re-dismiss and poll until it is gone. */
+    private void waitShadeGone(String trigger, long deadline) {
+        if (!shadeShowing() || SystemClock.uptimeMillis() > deadline) {
+            if (shadeShowing()) EventLog.add(this, "shade: still showing at capture");
+            captureStep(trigger);
+            return;
+        }
+        performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
+        main.postDelayed(() -> waitShadeGone(trigger, deadline), 150);
+    }
+
+    /** A SystemUI window covering more than half the screen (notification shade / QS). */
+    private boolean shadeShowing() {
+        try {
+            int h = wm.getCurrentWindowMetrics().getBounds().height();
+            Rect r = new Rect();
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                w.getBoundsInScreen(r);
+                if (r.height() < h / 2) continue;
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root != null && "com.android.systemui".contentEquals(root.getPackageName())) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
     }
 
     private void captureStep(String trigger) {
@@ -214,11 +253,19 @@ public class SnapService extends AccessibilityService implements SensorEventList
                     if (bmp == null) { fail("COPY_NULL"); return; }
                     final Bitmap shot = bmp;
                     new Thread(() -> {
-                        Uri uri = Saver.save(SnapService.this, shot, label);
+                        Uri uri;
+                        try {
+                            uri = Saver.save(SnapService.this, shot, label);
+                        } catch (Throwable t) {   // e.g. OutOfMemoryError
+                            main.post(() -> fail("SAVE " + t.getClass().getSimpleName()));
+                            return;
+                        }
                         main.post(() -> {
+                            if (!inFlight) return;   // watchdog already gave up
+                            main.removeCallbacks(captureWatchdog);
                             inFlight = false;
-                            if (uri == null) { toast("Couldn't save the screenshot"); return; }
-                            showPreview(uri, shot, locked);
+                            if (uri == null) { refreshButton(); toast("Couldn't save the screenshot"); return; }
+                            try { showPreview(uri, shot, locked); } finally { refreshButton(); }
                         });
                     }, "snapshot-save").start();
                 }
@@ -247,6 +294,7 @@ public class SnapService extends AccessibilityService implements SensorEventList
     }
 
     private void fail(String name) {
+        main.removeCallbacks(captureWatchdog);
         inFlight = false;
         setOverlaysVisible(true);
         EventLog.add(this, "capture failed: " + name);
