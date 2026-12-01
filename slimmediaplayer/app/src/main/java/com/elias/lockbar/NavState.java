@@ -35,7 +35,7 @@ final class NavState {
             + "|beenden|stoppen|esci|termina|sair|encerrar)\\b"
             + "|\u0625\u0646\u0647\u0627\u0621|\u0627\u0646\u0647\u0627\u0621|\u0625\u064A\u0642\u0627\u0641"
             + "|\u0627\u064A\u0642\u0627\u0641|\u062E\u0631\u0648\u062C",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE); // ICU regex: \\b is Unicode-aware already; UNICODE_CHARACTER_CLASS throws on Android
 
     final String pkg;
     final String key;
