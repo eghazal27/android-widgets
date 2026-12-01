@@ -517,6 +517,7 @@ else
 fi
 # Setup state: notification access taken away -> the hero asks for it.
 adb shell cmd notification disallow_listener "$PKG/$PKG.MediaListener"; sleep 1
+adb shell input keyevent KEYCODE_HOME; sleep 1   # paused, so the relaunch re-runs onResume
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2; to_top
 shot app_setup 0 >/dev/null
 ts=$(dump app_setup)
@@ -524,6 +525,7 @@ need "$ts" setup "Allow notification access" "Open notification access"
 absent "$ts" setup "SlimMediaPlayer is active"
 adb shell cmd notification allow_listener "$PKG/$PKG.MediaListener"; sleep 1
 # Master switch from the UI: tap the row, the hero says "off", tap again (warn-only).
+adb shell input keyevent KEYCODE_HOME; sleep 1   # paused, so the relaunch re-runs onResume
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2; to_top
 tm2=$(dump app_main_again)
 xy=$(centre app_main_again "Lock-screen player")
@@ -541,6 +543,7 @@ fi
 adb shell am start -n "$PKG/.TestPlayerActivity" --ez bar_enabled true >/dev/null
 # Dark theme (screenshots only).
 adb shell cmd uimode night yes >/dev/null 2>&1; sleep 2
+adb shell input keyevent KEYCODE_HOME; sleep 1   # paused, so the relaunch re-runs onResume
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2; to_top
 shot app_main_dark 0 >/dev/null
 adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1.5
