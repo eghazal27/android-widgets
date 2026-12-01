@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug-only test helper used by the CI emulator smoke test (ci/smoke.sh). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug only: TestPlayerActivity posts a fake navigation notification for the smoke test. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
         <activity
             android:name=".TestPlayerActivity"

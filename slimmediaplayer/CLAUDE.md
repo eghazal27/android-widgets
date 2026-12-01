@@ -176,3 +176,19 @@ edge, inset by the corner radius; app dots moved to the top edge. Same width exp
 - Warnings: placed by ids vs fallback, pill unmoved by a posted notification, no notification of ours,
   shade via `cmd statusbar expand-notifications` and via gesture (with the `shade:` evidence line), QS,
   volume (`KEYCODE_VOLUME_UP` -> `bar hidden (volume)`, back ~5 s later; `volume_on/off.png`), unlock.
+
+## Navigation row (specs/nav-pill.md, branch feat/nav-pill)
+- `MediaListener` now reads notifications, but the package allow-list (`com.google.android.apps.maps`,
+  `com.waze` when "Also Waze" is on; debug builds also their own package for the smoke test) is the first
+  check of every callback. Ongoing + (`CATEGORY_NAVIGATION` | progress | `FLAG_PROMOTED_ONGOING`) = navigation;
+  newest wins. `NavState` parses (title split on " · ", ETA regex on text), `NavRow` renders,
+  `NavLauncher` / `UnlockActivity` handle the tap.
+- Pill: two-row (nav 34 dp + media 56 dp) or nav-only (44 dp). Media content is pushed down by the pill's top
+  padding; the nav row lives in that padding. Expanded card hides the nav row. Window is re-placed only on a
+  mode change; with the nav row `target()` keeps the bottom edge and may shrink the icon gap to 8 dp.
+- Logs (never notification text): `nav: on (maps; title text arrow progress=30/100 eta=yes dist=yes)`,
+  `nav: update (fields: ...)` (<= 1 per 10 s), `nav: off (removed|toggle|listener gone)`,
+  `nav: row two-row|nav-only|media`, `nav: tap -> sent|unlock|failed`, `nav: unlock -> opened|failed`.
+- Manual step for the owner (in MainActivity): hide Maps' card via the Navigation category's lock-screen
+  setting, else turn off Maps' "Live info" + Compact view. Never turn Maps notifications off entirely.
+- Smoke: `TestPlayerActivity --es nav on|off`, `--es state stop`; gates in the "navigation row" section.

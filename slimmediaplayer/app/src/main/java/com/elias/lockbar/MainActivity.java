@@ -112,6 +112,27 @@ public class MainActivity extends Activity {
         position.addView(how);
         root.addView(position);
 
+        // ---- Navigation
+        root.addView(heading("Navigation"));
+        LinearLayout navCard = card();
+        navCard.addView(toggle("Navigation row (Google Maps)", MediaListener.PREF_NAV, true));
+        navCard.addView(toggle("Also Waze", MediaListener.PREF_WAZE, false));
+        TextView navHow = label("While Maps navigates, the pill shows a slim row on top: turn arrow, "
+                + "distance, instruction and arrival time. Tap it to open Maps. Only Maps' (and, if "
+                + "enabled, Waze's) notifications are read; nothing from other apps.", TEXT_DIM, 13);
+        navHow.setPadding(0, dp(8), 0, 0);
+        navCard.addView(navHow);
+        TextView navHide = label("To hide Maps' big lock-screen card (an app cannot do this for you):\n"
+                + "1. Settings > Apps > Maps > Notifications > Navigation category > Lock screen > "
+                + "Don't show notifications at all.\n"
+                + "2. If the card still shows: Settings > Apps > Maps > Notifications > turn off "
+                + "Live info (or long-press the card > Turn off), then Settings > Notifications > "
+                + "Notifications on lock screen > Compact view.\n"
+                + "Don't turn Maps notifications off completely: no notification, no row.", TEXT, 13);
+        navHide.setPadding(0, dp(10), 0, 0);
+        navCard.addView(navHide);
+        root.addView(navCard);
+
         // ---- Test
         root.addView(heading("How to test"));
         LinearLayout test = card();
@@ -241,6 +262,21 @@ public class MainActivity extends Activity {
 
     private void showLog() {
         log.setText(EventLog.read(this));
+    }
+
+    /** On/off row bound to a boolean pref; tells the listener to re-evaluate. */
+    private View toggle(String text, String key, boolean def) {
+        android.widget.Switch sw = new android.widget.Switch(this);
+        sw.setText(text);
+        sw.setTextColor(TEXT);
+        sw.setTextSize(15);
+        sw.setMinHeight(dp(48));
+        sw.setChecked(prefs.getBoolean(key, def));
+        sw.setOnCheckedChangeListener((b, on) -> {
+            prefs.edit().putBoolean(key, on).apply();
+            MediaListener.rescan();
+        });
+        return sw;
     }
 
     private TextView heading(String text) {

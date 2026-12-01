@@ -186,6 +186,73 @@ pill_lines locked_notif
 band2=$(band_check "$rectl" "$place" "")
 note "bottom band with a notification: $band2"
 
+note "== navigation row (fake Maps notification from the debug build)"
+# Debug builds allow their own package in MediaListener; TestPlayerActivity --es nav on|off posts /
+# cancels an ongoing CATEGORY_NAVIGATION notification ("6.5 km · Turn left to stay on SmokeStreet").
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+rect_now() { eventlog | grep -m1 -oE 'rect: pill \[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | tr '\n' ' '; }
+rect_h() { set -- $1; [ $# -eq 4 ] && echo $(( $4 - $2 )) || echo 0; }
+wait_rect_change() {  # $1 = old rect; waits up to 10 s for a different rect line
+  local i r; for i in $(seq 1 20); do r=$(rect_now); [ -n "$r" ] && [ "$r" != "$1" ] && break; sleep 0.5; done; echo "$r"
+}
+NAV_FAIL=""; NAV_WARN=""
+DPX=$(python3 -c "print(${DENS:-420}/160.0)")
+r0=$(rect_now); h0=$(rect_h "$r0")
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav on >/dev/null
+r1=$(wait_rect_change "$r0"); h1=$(rect_h "$r1")
+n1=$(shot nav_on 1 | tail -1)
+pill_lines nav_on
+navon=$(eventlog | grep -m1 -oE 'nav: on .*' || true)
+note "  ${navon:-nav: on (no line)}"
+note "  $(eventlog | grep -m1 -oE 'nav: row .*' || echo 'nav: row (no line)')"
+grow=$(python3 -c "print(round(($h1-$h0)/$DPX))")
+note "  pill height ${h0}px -> ${h1}px (+${grow} dp)"
+[ -z "$navon" ] && NAV_FAIL="$NAV_FAIL; no 'nav: on' line"
+case "$(eventlog | grep -m1 -oE 'nav: row [a-z-]+')" in "nav: row two-row") ;; *) NAV_FAIL="$NAV_FAIL; media row not present with nav (no 'nav: row two-row')";; esac
+if [ "$grow" -lt 30 ] || [ "$grow" -gt 40 ]; then NAV_FAIL="$NAV_FAIL; pill height grew by $grow dp (want 30..40)"; fi
+case "$n1" in "bar shown"*|"bar back"*) ;; *) NAV_FAIL="$NAV_FAIL; bar not visible with nav ($n1)";; esac
+band3=$(band_check "$rectl" "$place" "")
+note "  bottom band with the nav row: $band3"
+case "$band3" in ok*) ;; *) NAV_FAIL="$NAV_FAIL; two-row pill: ${band3#FAIL }";; esac
+# Look-alike from another package (com.android.shell): must be ignored.
+before=$(eventlog | grep -c 'nav: on' || true)
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav off >/dev/null; sleep 2
+offl=$(eventlog | grep -m1 -oE 'nav: off .*' || true)
+note "  ${offl:-nav: off (no line)}"
+[ -z "$offl" ] && NAV_FAIL="$NAV_FAIL; no 'nav: off' after cancel"
+r2=$(wait_rect_change "$r1"); h2=$(rect_h "$r2")
+note "  pill height after nav off: ${h2}px (before nav: ${h0}px)"
+[ "$h2" != "$h0" ] && NAV_FAIL="$NAV_FAIL; height after nav off ${h2}px != ${h0}px"
+non_before=$(eventlog | grep -c 'nav: on' || true)
+adb shell cmd notification post -S bigtext -t "6.5 km · Turn left to stay on SmokeStreet" smoke_nav_fake "Arrive 7:36 AM" >/dev/null 2>&1
+sleep 3
+non_after=$(eventlog | grep -c 'nav: on' || true)
+[ "$non_after" != "$non_before" ] && NAV_FAIL="$NAV_FAIL; look-alike from com.android.shell produced 'nav: on'"
+adb shell cmd notification cancel smoke_nav_fake >/dev/null 2>&1 || true
+# Nav with no media session: the pill shows the nav row alone.
+adb shell am start -n "$PKG/.TestPlayerActivity" --es state stop >/dev/null; sleep 3
+note "  after stopping the session: $(barstate)"
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav on >/dev/null; sleep 4
+no=$(shot nav_only 0 | tail -1)
+note "  $(eventlog | grep -m1 -oE 'nav: row .*' || echo 'nav: row (no line)')"
+case "$no" in "bar shown"*|"bar back"*) ;; *) NAV_FAIL="$NAV_FAIL; nav without media: bar not shown ($no)";; esac
+case "$(eventlog | grep -m1 -oE 'nav: row [a-z-]+')" in "nav: row nav-only") ;; *) NAV_FAIL="$NAV_FAIL; nav without media: no 'nav: row nav-only'";; esac
+pill_lines nav_only
+# Tap on the nav row (upper part of the pill): warning only. May bring up the PIN screen.
+r3=$(rect_now)
+if [ -n "$r3" ]; then
+  set -- $r3; tx=$(( ($1 + $3) / 2 )); ty=$(( ($2 + $4) / 2 ))
+  adb shell input tap $tx $ty; sleep 2.5
+  tapl=$(eventlog | grep -m1 -oE 'nav: tap -> [a-z]+' || true)
+  note "  ${tapl:-nav: tap (no line)}"
+  case "$tapl" in *sent*|*unlock*) ;; *) NAV_WARN="$NAV_WARN; tap on the nav row not logged";; esac
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  adb shell input keyevent KEYCODE_WAKEUP; sleep 2
+fi
+adb shell am start -n "$PKG/.TestPlayerActivity" --es nav off >/dev/null; sleep 1
+adb shell am start -n "$PKG/.TestPlayerActivity" >/dev/null; sleep 3
+note "  restored: $(barstate)"
+
 note "== notification shade"
 # The full notification list pulled down over the lock screen: the pill must hide.
 # 1) "cmd statusbar expand-notifications" (not reliable over the keyguard on every image),
@@ -264,6 +331,12 @@ case "$band" in ok*) note "ok   pill in the bottom band: ${band#ok }";;
   *) note "FAIL ${band#FAIL }"; FAIL=1;; esac
 case "$band2" in ok*) note "ok   pill still in the bottom band with a notification";;
   *) note "warn with a notification: $band2";; esac
+if [ -z "$NAV_FAIL" ]; then note "ok   nav row: on/off, +${grow} dp, two-row + nav-only, bottom band, look-alike ignored"
+else note "FAIL nav row${NAV_FAIL}"; FAIL=1; fi
+[ -n "$NAV_WARN" ] && note "warn nav row${NAV_WARN}"
+if cat "$OUT"/*.log.txt "$OUT/eventlog_final.txt" 2>/dev/null | grep -q SmokeStreet; then
+  note "FAIL notification text (SmokeStreet) found in the event log"; FAIL=1
+else note "ok   no notification text in the event log"; fi
 case "$place" in *"(by ids"*) note "ok   placed by SystemUI ids";;
   *) note "warn placed by fallback percentages (lock icon / shortcut ids not found)";; esac
 case "$ad" in "bar shown"*|"bar back"*) note "ok   bar back after the uiautomator dump";;
