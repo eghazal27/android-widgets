@@ -1873,6 +1873,20 @@ public class LockBarService extends AccessibilityService {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         touching = false;
+                        // Under load MOVE events can be batched or dropped and the UP is the first event
+                        // that shows the finger travelled: never read a real swipe as a tap.
+                        boolean moved = Math.abs(e.getRawX() - downRawX) > dp(16)
+                                || Math.abs(e.getRawY() - downRawY) > dp(16);
+                        if (!swiped && moved && e.getActionMasked() == MotionEvent.ACTION_UP) {
+                            float dy = e.getRawY() - downRawY, dx = e.getRawX() - downRawX;
+                            if (Math.abs(dy) > dp(36) && Math.abs(dy) > Math.abs(dx) * 1.5f) {
+                                if (dy < 0 && !expanded) setExpanded(true, true);
+                                else if (dy > 0 && expanded) setExpanded(false, true);
+                            } else if (Math.abs(dx) > dp(40) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                                switchSession(dx < 0 ? 1 : -1);
+                            }
+                            swiped = true;
+                        }
                         if (!swiped && e.getActionMasked() == MotionEvent.ACTION_UP
                                 && e.getEventTime() - e.getDownTime() < LONG_PRESS_MS) {
                             setExpanded(!expanded, true); // plain tap

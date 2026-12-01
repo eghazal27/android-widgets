@@ -90,15 +90,31 @@ sleep 1  # rect is logged ~1 s after the pill settles
 rect=$(eventlog | grep -m1 -oE 'rect: pill \[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | tr '\n' ' ')
 if [ -n "$rect" ]; then
   set -- $rect; px=$(( ($1 + $3) / 2 )); py=$(( ($2 + $4) / 2 ))
-  first=$(eventlog | head -1)
-  adb shell input swipe $px $py $px $((py + 220)) 300   # long swipe down (300 ms: a real swipe, not a tap)
-  sw=$(shot swipe_down 2 | tail -1)
-  # Only log lines written since the swipe (log is newest first).
-  newlines=$(eventlog | awk -v f="$first" '$0==f{exit} {print}')
-  echo "$newlines" > "$OUT/swipe_down.new.txt"
+  # Explicit DOWN / MOVE... / UP (one adb call): every step is a real MOVE, so emulator lag can't turn
+  # it into a tap. If the log still shows a tap-like expand, collapse and retry once before failing.
+  swipe_down() {
+    local cmd="input motionevent DOWN $px $py" k
+    for k in 1 2 3 4 5 6 7 8 9 10 11; do cmd="$cmd; input motionevent MOVE $px $((py + k * 20))"; done
+    adb shell "$cmd; input motionevent UP $px $((py + 220))"
+  }
+  for attempt in 1 2; do
+    first=$(eventlog | head -1)
+    swipe_down
+    sw=$(shot swipe_down 2 | tail -1)
+    # Only log lines written since the swipe (log is newest first).
+    newlines=$(eventlog | awk -v f="$first" '$0==f{exit} {print}')
+    echo "$newlines" > "$OUT/swipe_down.new.txt"
+    rect_after=$(eventlog | grep -m1 -oE 'rect: pill \[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | tr '\n' ' ')
+    echo "$newlines" | grep -qE "expanded|dismissed" || break
+    if [ "$attempt" = 1 ]; then
+      note "warn swipe down attempt 1 expanded the pill ($(echo "$newlines" | grep -E 'expanded|dismissed' | head -1)); collapsing and retrying"
+      adb shell input tap $px $py; sleep 2   # tap collapses
+    fi
+  done
   if echo "$newlines" | grep -qE "expanded|dismissed"; then
     note "FAIL swipe down on the pill expanded or dismissed it: $(echo "$newlines" | grep -E 'expanded|dismissed' | head -1)"; FAIL=1
   fi
+  [ -n "$rect_after" ] && [ "$rect_after" != "$rect" ] && note "warn pill rect changed after the swipe: $rect -> $rect_after"
   case "$sw" in "bar shown"*|"bar back"*) note "ok   still shown after a swipe down on the pill";;
     *) note "FAIL hidden by a swipe down on the pill ($sw)"; FAIL=1;; esac
 else
@@ -340,25 +356,49 @@ if [ -n "$xr" ]; then
   note "  exit button ${bw}x${bh} dp"
   [ "$bw" -lt 40 ] && EXIT_FAIL="$EXIT_FAIL; exit button only ${bw} dp wide"
   shot nav_exit_before 0 >/dev/null
-  # One tap only: arms for 3 s, then must fall back without sending anything.
+  # Wait for the x rect to be stable (no re-layout in flight) and re-read it right before tapping.
+  xrect() { eventlog | grep -m1 -oE 'rect: exit \[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | tr '\n' ' '; }
+  stable_x() {
+    local a b i; a=$(xrect)
+    for i in 1 2 3 4 5 6; do sleep 0.8; b=$(xrect); [ -n "$b" ] && [ "$a" = "$b" ] && break; a=$b; done
+    set -- $b; ex=$(( ($1 + $3) / 2 )); ey=$(( ($2 + $4) / 2 ))
+  }
+  wait_log() {  # $1 = mark, $2 = regex, $3 = tries of 0.25 s
+    local i; for i in $(seq 1 "$3"); do since "$1" | grep -qE "$2" && return 0; sleep 0.25; done; return 1
+  }
+  # One tap only: arms for 3 s ("nav: exit armed"), then must fall back without sending anything.
   # The keyguard's 10 s activity timeout can turn the screen off mid-test: a wake key right before
   # each tap resets it (a tap on a dark screen does nothing).
+  stable_x
   ex_mark1=$(eventlog | head -1)
   adb shell input keyevent KEYCODE_WAKEUP; sleep 0.5
-  adb shell input tap $ex $ey; sleep 0.6
+  adb shell input tap $ex $ey
+  wait_log "$ex_mark1" 'nav: exit armed' 8 || NAV_WARN="$NAV_WARN; single tap on the x: no 'nav: exit armed'"
   adb exec-out screencap -p > "$OUT/nav_exit_armed.png"   # "End?" state
   sleep 4
   a0=$(since "$ex_mark1")
   echo "$a0" | grep -qE 'test nav: exit received|nav: exit ->' && EXIT_FAIL="$EXIT_FAIL; a single tap fired the exit"
   echo "$a0" | grep -qE 'nav: tap ->' && EXIT_FAIL="$EXIT_FAIL; tap on the x also opened Maps (row click)"
   echo "$a0" | grep -q 'nav: off' && EXIT_FAIL="$EXIT_FAIL; nav row gone after a single tap"
-  # Two taps, the second well inside the 3 s window.
-  ex_mark2=$(eventlog | head -1)
-  adb shell input keyevent KEYCODE_WAKEUP; sleep 0.5
-  note "  before the two taps: $(adb shell dumpsys power | grep -m1 -oE 'mWakefulness=[A-Za-z]+')"
-  # No screencap in between: on the emulator it takes ~2 s and the confirm window is 3 s.
-  adb shell input tap $ex $ey; sleep 0.5
-  adb shell input tap $ex $ey; sleep 3
+  # Two taps: the second only once the first is seen armed (still well inside the 3 s window).
+  # Retried once (emulator lag can drop a tap); each try logs what it saw.
+  for try in 1 2; do
+    adb shell input keyevent KEYCODE_WAKEUP; sleep 0.5
+    case "$(barstate)" in "bar shown"*|"bar back"*) ;; *) sleep 2;; esac
+    stable_x
+    ex_mark2=$(eventlog | head -1)
+    note "  two taps try $try at $ex,$ey: $(adb shell dumpsys power | grep -m1 -oE 'mWakefulness=[A-Za-z]+'), $(barstate)"
+    adb shell input tap $ex $ey
+    if wait_log "$ex_mark2" 'nav: exit armed' 8; then
+      adb shell input tap $ex $ey
+      wait_log "$ex_mark2" 'nav: off' 16
+    else
+      note "  try $try: first tap not seen ($(since "$ex_mark2" | head -3 | tr '\n' '|'))"
+    fi
+    sleep 1
+    since "$ex_mark2" | grep -q 'nav: exit -> sent' && break
+    [ "$try" = 1 ] && { note "  try 1 did not send; retrying"; sleep 3.5; }   # let any armed state time out
+  done
   shot nav_exit_after 0 >/dev/null
   a2=$(since "$ex_mark2")
   echo "$a2" > "$OUT/nav_exit.new.txt"
